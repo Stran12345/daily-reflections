@@ -1,0 +1,285 @@
+# Daily Reflections — Build Plan
+
+Read [SPEC.md](SPEC.md) first. This file covers **how** it gets built: the data
+model, the decisions behind it, and the step-by-step build order.
+
+Each step is small enough to build, run and test on its own. Tick a step's box
+when it's done and tested.
+
+---
+
+## 1. Working decisions
+
+These fill gaps in the spec. Any of them can be changed; if one changes, update
+this section and the schema below.
+
+| Topic | Decision |
+|-------|----------|
+| **Which day an entry belongs to** | Days are counted in my timezone (`APP_TIMEZONE`, e.g. `America/New_York`). Anything before **4:00am** counts as the previous day, so a 12:30am check-in still lands on "today". |
+| **Saving** | Autosave each change (debounced). No submit button, so closing the app never loses anything. Reopening the check-in the same day edits the same entry. |
+| **When an entry exists** | A row is created on the first saved answer. Date and weather alone never create an entry. |
+| **Question definitions** | The six questions and their built-in options live in code (`lib/questions.ts`), not in the database. Answers store stable option keys (e.g. `coding_project`), not display labels. |
+| **No mood rating** | Dropped: it overlapped with Q1 (overall day) and Q4 (energy). "How my days felt over time" in Wrapped is built from those two instead. |
+| **"Other"** | Only on Q1, Q2 and Q5. Q4 (Energy) and Q6 (Tomorrow) have none, and Q3 uses "+ someone new" instead. All six get "add a note". |
+| **Who you saw (Q3)** | Multi-select chips: each person I've named before, plus "nobody really", plus "+ someone new". A new name becomes a chip immediately. "nobody really" and people are mutually exclusive. |
+| **Highlight person (Q5)** | Tapping "a person" reveals my people chips; picking one is optional (stored as `entries.highlight_person_id`). |
+| **Tags** | A tag is any selected option on Q1, Q2, Q4, Q5, Q6 and any person from Q3. Free "Other" text is not a tag until it becomes a learned option (V2). |
+| **Song of the day** | No automatic suggestion and no Spotify login. I search and pick. Search runs through a server route that calls Spotify's search API with an app-only token (Client Credentials flow: just a client ID and secret). |
+| **Weather** | Open-Meteo (free, no API key), for a fixed home location (`HOME_LAT`, `HOME_LON`). Fetched server-side when the entry is first created; stores a short daily summary. |
+| **Login** | One password stored as a hash in an env var (`APP_PASSWORD_HASH`). Logging in sets a long-lived, signed, httpOnly cookie. Middleware protects every route except `/login`. |
+| **Database access** | All reads and writes go through server code (Server Actions / Route Handlers) using the Supabase service-role key, which never reaches the browser. RLS is enabled on every table with no policies, so the public anon key can't read anything. |
+| **Photos** | Private Supabase Storage bucket `photos`. Resized in the browser to ~1600px JPEG before upload. Shown through short-lived signed URLs. |
+| **Weeks** | A week runs Monday to Sunday. A month is a calendar month. |
+| **Reminder** | The 10pm reminder is a phone alarm or Shortcut I set up myself. The app sends no notifications. |
+| **Tests** | Vitest. Required for anything that computes stats (Wrapped, patterns, learned options, day boundary). Stats code is written as pure functions in `lib/stats/` so it can be tested without a database. |
+
+---
+
+## 2. Database schema (Supabase / Postgres)
+
+Migrations live in `supabase/migrations/` as plain SQL files.
+
+### `entries`: one row per day
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `id` | `uuid` PK | `default gen_random_uuid()` |
+| `entry_date` | `date` **unique** | The day this entry is about (after the 4am rule) |
+| `one_liner` | `text` null | "Anything specific?" |
+| `week_sentence` | `text` null | "This week in one sentence." Sundays only |
+| `highlight_person_id` | `uuid` null FK → `people.id` | Only when Q5 = "a person" and I picked who |
+| `photo_path` | `text` null | Path inside the `photos` bucket |
+| `song_track_id` | `text` null | Spotify track ID |
+| `song_title` | `text` null | |
+| `song_artist` | `text` null | |
+| `song_image_url` | `text` null | Album art |
+| `weather_code` | `smallint` null | WMO code from Open-Meteo |
+| `weather_label` | `text` null | e.g. "Light rain" |
+| `temp_max_c` | `numeric(4,1)` null | |
+| `temp_min_c` | `numeric(4,1)` null | |
+| `filled_late` | `boolean` | `default false`. `true` when filled in through the morning catch-up (V2). Never shown as a negative |
+| `created_at` | `timestamptz` | `default now()` |
+| `updated_at` | `timestamptz` | `default now()`, set on update |
+
+### `answers`: one row per question per entry
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `id` | `uuid` PK | |
+| `entry_id` | `uuid` FK → `entries.id` | `on delete cascade` |
+| `question_key` | `text` | `day_type`, `time_spent`, `who`, `energy`, `highlight`, `tomorrow` |
+| `selected` | `text[]` | `default '{}'`. Option keys; one item for single-select questions, any number for multi-select. Learned option keys go here too (V2) |
+| `other_text` | `text` null | What I typed under "Other" (Q1, Q2, Q5 only) |
+| `note` | `text` null | "add a note" text |
+| | | **unique** `(entry_id, question_key)` |
+| | | GIN index on `selected` for tag filters (`selected @> array['gym']`) |
+
+For Q3 (`who`), `selected` holds only `nobody`. The people I saw are stored in
+`entry_people`.
+
+### `people`: people I've named
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `id` | `uuid` PK | |
+| `name` | `text` | |
+| `name_normalized` | `text` **unique** | lowercased and trimmed, to stop duplicates |
+| `hidden` | `boolean` | `default false`. Hides someone from the chips without deleting history |
+| `created_at` | `timestamptz` | |
+
+### `entry_people`: who I saw each day
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `entry_id` | `uuid` FK → `entries.id` | `on delete cascade` |
+| `person_id` | `uuid` FK → `people.id` | |
+| | | PK `(entry_id, person_id)` |
+
+### `learned_options` (Version 2)
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `id` | `uuid` PK | |
+| `question_key` | `text` | `day_type`, `time_spent` or `highlight` |
+| `option_key` | `text` | Slug stored in `answers.selected`, e.g. `learned_climbing` |
+| `label` | `text` | Shown on the chip |
+| `label_normalized` | `text` | |
+| `hidden` | `boolean` | `default false` |
+| `created_at` | `timestamptz` | |
+| | | **unique** `(question_key, label_normalized)` |
+
+### Storage
+
+- Bucket `photos` (private). Object path: `YYYY/MM/DD-<random>.jpg`.
+
+---
+
+## 3. Build steps
+
+Each step ends with **Test it:** how to check it by hand. Stop after each step.
+
+### Version 1
+
+#### Foundation
+
+- [x] **1. Scaffold the app.** `create-next-app` with TypeScript, App Router,
+  ESLint, `src/` dir off. Add Vitest with one trivial passing test. Add
+  `.env.example`. Replace the home page with a placeholder that says "Daily
+  Reflections".
+  *(If `create-next-app` refuses because the folder isn't empty, scaffold in a
+  temp folder and move the files in.)*
+  **Test it:** `npm run dev` shows the page; `npm test` passes; `npm run build`
+  succeeds.
+
+- [ ] **2. Deploy to Vercel.** Connect the repo and deploy.
+  **Test it:** the Vercel URL loads on my phone.
+
+- [ ] **3. Mobile shell + home-screen install.** Web app manifest, icons,
+  `apple-touch-icon`, theme color, viewport settings, safe-area padding, a basic
+  mobile layout.
+  **Test it:** "Add to Home Screen" on my phone opens full screen with the right
+  icon and name.
+
+- [ ] **4. Password login.** `/login` page, server action that checks the
+  password against `APP_PASSWORD_HASH`, signed httpOnly cookie, middleware
+  that sends logged-out visitors to `/login`, and a logout button.
+  **Test it:** a wrong password is rejected; the right one gets in; after
+  closing and reopening the home-screen app I'm still logged in; logout works.
+
+- [ ] **5. Supabase + schema.** Create the Supabase project. Migration for
+  `entries` and `answers` (with RLS on). A server-only Supabase client
+  (`lib/db.ts`, imports `server-only`).
+  **Test it:** the migration runs; a temporary server page reads `entries` and
+  shows "0 entries"; the anon key can't read the table.
+
+- [ ] **6. Day boundary helper.** `lib/day.ts`: `entryDateFor(now, timezone)`
+  applying the 4am rule, plus `isSunday(date)`. Unit tests, including 11:59pm,
+  12:30am, 4:00am and daylight-saving changes.
+  **Test it:** `npm test` passes.
+
+#### Check-in page
+
+- [ ] **7. Question UI (no saving yet).** `lib/questions.ts` with the six
+  questions. `/` shows the check-in: big tappable chips, single- and
+  multi-select behaving correctly. Q3 shows "nobody really" only for now.
+  **Test it:** on my phone, taps select and deselect correctly; one-handed use
+  feels easy.
+
+- [ ] **8. Save and reload today's entry.** Autosave server action that
+  upserts `entries` + `answers` for today's `entry_date`. Page loads today's
+  answers if they exist.
+  **Test it:** tap some answers, close the app, reopen it: the answers are
+  still there. Check the rows in Supabase. Only one `entries` row per day.
+
+- [ ] **9. "Other" and "add a note".** "Other" chip (Q1, Q2, Q5) opens a text
+  field; "add a note" link (all six) opens a text box. Both autosave.
+  **Test it:** both save and reload; the note box stays collapsed until tapped;
+  empty text is stored as null, not "".
+
+- [ ] **10. People for "Who you saw" and the Q5 highlight.** Migration for
+  `people`, `entry_people` and `entries.highlight_person_id`. Q3: chips for
+  previously named people, "nobody really", and "+ someone new"; picking
+  "nobody really" clears the people and the other way round. Q5: tapping "a
+  person" reveals the people chips to optionally pick one.
+  **Test it:** add a new name tonight → it shows as a chip tomorrow; "Sam" and
+  "sam " don't create two people; picking Sam as the highlight saves and
+  reloads; switching Q5 away from "a person" clears it.
+
+- [ ] **11. Sunday sentence and one-liner.** "This week in one sentence" only
+  on Sundays. "Anything specific?" with an adaptive placeholder: a small pure
+  function `placeholderFor(answers)` with a fixed priority order, unit-tested.
+  **Test it:** placeholder changes as I tap; the Sunday field appears only on
+  Sunday (fake the date to check); `npm test` passes.
+
+- [ ] **12. Weather.** On entry creation, fetch the day's weather from
+  Open-Meteo for the home location and store it. Shown as a small line at the
+  top with the date. A failed fetch never blocks saving.
+  **Test it:** a new entry has weather filled in; with the network call
+  forced to fail, the entry still saves.
+
+- [ ] **13. Photo.** Private `photos` bucket. Pick or take one photo, resize in
+  the browser, upload, store `photo_path`. Show a thumbnail via signed URL;
+  replace or remove it.
+  **Test it:** an iPhone photo uploads in a few seconds on mobile data and shows
+  correctly; removing it deletes the file from storage.
+
+- [ ] **14. Song search.** Spotify developer app (client ID + secret in env).
+  Route handler `/api/songs/search?q=` gets an app-only token (Client
+  Credentials, cached until it expires) and returns the top ~8 tracks. The
+  check-in has a song field: type → debounced results with album art → tap to
+  pick, tap again to clear. Saved on the entry.
+  **Test it:** searching "bohemian" on my phone shows results within a second;
+  the picked song saves and reloads; the Spotify secret isn't visible in the
+  browser's network tab.
+
+#### History
+
+- [ ] **15. History list.** `/history`: past days, newest first. Each row shows
+  date, day-type chip, song, photo thumbnail and one-liner. Missed days are not
+  shown or counted. Paginate or load more.
+  **Test it:** with a week of entries (seed script is fine), the list is
+  readable on my phone and scrolls smoothly.
+
+- [ ] **16. Day detail and editing past days.** Tap a day to see the full entry
+  and edit it with the same check-in form.
+  **Test it:** edit last Tuesday's note → it saves to Tuesday, not today.
+
+- [ ] **17. Tag filters.** Filter chips on `/history` built from the option
+  keys and people. Picking a tag shows only matching days (GIN index query).
+  Filter is in the URL so it survives reload.
+  **Test it:** "gym" shows exactly my gym days; a person filter shows the days I
+  saw them; clearing the filter shows everything.
+
+**Version 1 done:** use it nightly for a week or two before starting Version 2.
+
+### Version 2
+
+- [ ] **18. Stats functions + tests.** `lib/stats/`: pure functions taking
+  entries for a date range and returning: day-type per day, energy per day,
+  time-spent counts, songs of my days, photo list, one-liners and week
+  sentences, and highlight people. Full Vitest coverage, including empty ranges
+  and partial entries.
+  **Test it:** `npm test` passes.
+
+- [ ] **19. Weekly Wrapped.** `/wrapped/week/[date]`: songs of my days, photo
+  reel, how my days felt (a strip of days coloured by day type, plus an energy
+  line chart in Recharts), how I spent my days (bar chart), one-liners.
+  Previous/next week navigation. Sections with no data are hidden, never shown
+  as "0".
+  **Test it:** last week's Wrapped matches what I remember entering.
+
+- [ ] **20. Monthly Wrapped.** Same for `/wrapped/month/[yyyy-mm]`, reusing the
+  week components. Songs of my days shows as an album-art grid.
+  **Test it:** this month's Wrapped looks right; a month with 3 entries still
+  looks good.
+
+- [ ] **21. "Other" becomes an option.** Migration for `learned_options`. When
+  the same normalized "Other" text is saved a second time on Q1, Q2 or Q5,
+  create the learned option and add its key to `selected` on both answers (so
+  old days get the tag too). `shouldLearn` logic is a tested pure function.
+  Learned options appear as chips after the built-in ones; a settings page can
+  hide one.
+  **Test it:** type "climbing" under Q2 on two days → a "climbing" chip appears
+  and both days show up under a "climbing" tag filter.
+
+- [ ] **22. Morning catch-up.** If it's before noon and yesterday has no entry,
+  the home screen shows a gentle "Anything from yesterday?" card that opens
+  yesterday's check-in (saved with `filled_late = true`). Dismissible, no
+  counts, never shown for older days.
+  **Test it:** skip a day → the card shows next morning; after noon or after
+  dismissing, it's gone.
+
+### Later
+
+- [ ] **23. Patterns.** `lib/stats/patterns.ts`: pure functions that find
+  links (e.g. day type × time spent, weekday × day type, people × day type,
+  energy × tomorrow). Only shown above a minimum sample (e.g. ≥ 4 weeks of data
+  and ≥ 5 matching days), written as plain sentences. Heavily tested, including
+  "not enough data → no pattern".
+  **Test it:** with seeded data that has a known pattern, it's found; with
+  random data, nothing is claimed.
+
+- [ ] **24. Voice notes → text.** A mic button on note fields that records and
+  transcribes into the text box. Approach to be decided (browser speech
+  recognition vs. a transcription API).
+  **Test it:** speak a note on my phone → readable text appears and saves.
