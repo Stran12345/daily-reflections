@@ -131,7 +131,7 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
   **Test it:** `npm run dev` shows the page; `npm test` passes; `npm run build`
   succeeds.
 
-- [ ] **2. Deploy to Vercel.** Connect the repo and deploy.
+- [x] **2. Deploy to Vercel.** Connect the repo and deploy.
   **Test it:** the Vercel URL loads on my phone.
 
 - [ ] **3. Mobile shell + home-screen install.** Web app manifest, icons,
