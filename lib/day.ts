@@ -1,0 +1,49 @@
+// Which day an entry belongs to. Dates are "YYYY-MM-DD" strings in my timezone,
+// matching the database's `date` columns.
+
+// Anything before 4:00am counts as the previous day, so a 12:30am check-in lands on "today".
+export const DAY_STARTS_AT_HOUR = 4;
+
+export function entryDateFor(now: Date, timeZone: string): string {
+  // Read the local date and hour from the clock in `timeZone`, not the server's (Vercel runs on UTC).
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)!.value;
+
+  const localDate = `${part("year")}-${part("month")}-${part("day")}`;
+  return Number(part("hour")) < DAY_STARTS_AT_HOUR ? previousDay(localDate) : localDate;
+}
+
+export function isSunday(date: string): boolean {
+  return toUtcMidnight(date).getUTCDay() === 0;
+}
+
+export function getAppTimeZone(): string {
+  const timeZone = process.env.APP_TIMEZONE;
+  if (!timeZone) {
+    throw new Error("APP_TIMEZONE is not set (e.g. America/Chicago). See .env.example.");
+  }
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone });
+  } catch {
+    throw new Error(`APP_TIMEZONE "${timeZone}" is not a valid timezone (e.g. America/Chicago).`);
+  }
+  return timeZone;
+}
+
+// Plain calendar arithmetic on the date itself, so daylight saving can't shift it.
+function previousDay(date: string): string {
+  const d = toUtcMidnight(date);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+function toUtcMidnight(date: string): Date {
+  return new Date(`${date}T00:00:00Z`);
+}
