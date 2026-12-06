@@ -146,7 +146,7 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
   **Test it:** a wrong password is rejected; the right one gets in; after
   closing and reopening the home-screen app I'm still logged in; logout works.
 
-- [ ] **5. Supabase + schema.** Create the Supabase project. Migration for
+- [x] **5. Supabase + schema.** Create the Supabase project. Migration for
   `entries` and `answers` (with RLS on). A server-only Supabase client
   (`lib/db.ts`, imports `server-only`).
   **Test it:** the migration runs; a temporary server page reads `entries` and
