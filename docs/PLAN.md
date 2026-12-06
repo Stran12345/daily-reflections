@@ -140,7 +140,7 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
   **Test it:** "Add to Home Screen" on my phone opens full screen with the right
   icon and name.
 
-- [ ] **4. Password login.** `/login` page, server action that checks the
+- [x] **4. Password login.** `/login` page, server action that checks the
   password against `APP_PASSWORD_HASH`, signed httpOnly cookie, proxy
   that sends logged-out visitors to `/login`, and a logout button.
   **Test it:** a wrong password is rejected; the right one gets in; after
