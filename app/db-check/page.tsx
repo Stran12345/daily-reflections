@@ -19,8 +19,8 @@ async function EntryCount() {
   await connection(); // read at request time, never at build time
   const { count, error } = await db().from("entries").select("*", { count: "exact", head: true });
 
-  if (error) {
-    return <p className="error">Database error: {error.message}</p>;
+  if (error || count === null) {
+    return <p className="error">Database error: {error?.message || "no count returned (check SUPABASE_URL)"}</p>;
   }
   return <p>{count} entries</p>;
 }
