@@ -26,7 +26,7 @@ this section and the schema below.
 | **Tags** | A tag is any selected option on Q1, Q2, Q4, Q5, Q6 and any person from Q3. Free "Other" text is not a tag until it becomes a learned option (V2). |
 | **Song of the day** | No automatic suggestion and no Spotify login. I search and pick. Search runs through a server route that calls Spotify's search API with an app-only token (Client Credentials flow: just a client ID and secret). |
 | **Weather** | Open-Meteo (free, no API key), for a fixed home location (`HOME_LAT`, `HOME_LON`). Fetched server-side when the entry is first created; stores a short daily summary. |
-| **Login** | One password stored as a hash in an env var (`APP_PASSWORD_HASH`). Logging in sets a long-lived, signed, httpOnly cookie. Middleware protects every route except `/login`. |
+| **Login** | One password stored as a scrypt hash in an env var (`APP_PASSWORD_HASH`). Logging in sets a one-year httpOnly cookie signed with `SESSION_SECRET` (no session table). `proxy.ts` (Next.js 16's renamed middleware) protects every route except `/login` and the icons/manifest. Server actions that touch data must also check the cookie themselves, not rely on the proxy alone. |
 | **Database access** | All reads and writes go through server code (Server Actions / Route Handlers) using the Supabase service-role key, which never reaches the browser. RLS is enabled on every table with no policies, so the public anon key can't read anything. |
 | **Photos** | Private Supabase Storage bucket `photos`. Resized in the browser to ~1600px JPEG before upload. Shown through short-lived signed URLs. |
 | **Weeks** | A week runs Monday to Sunday. A month is a calendar month. |
@@ -134,14 +134,14 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
 - [x] **2. Deploy to Vercel.** Connect the repo and deploy.
   **Test it:** the Vercel URL loads on my phone.
 
-- [ ] **3. Mobile shell + home-screen install.** Web app manifest, icons,
+- [x] **3. Mobile shell + home-screen install.** Web app manifest, icons,
   `apple-touch-icon`, theme color, viewport settings, safe-area padding, a basic
   mobile layout.
   **Test it:** "Add to Home Screen" on my phone opens full screen with the right
   icon and name.
 
 - [ ] **4. Password login.** `/login` page, server action that checks the
-  password against `APP_PASSWORD_HASH`, signed httpOnly cookie, middleware
+  password against `APP_PASSWORD_HASH`, signed httpOnly cookie, proxy
   that sends logged-out visitors to `/login`, and a logout button.
   **Test it:** a wrong password is rejected; the right one gets in; after
   closing and reopening the home-screen app I'm still logged in; logout works.
