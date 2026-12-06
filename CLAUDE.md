@@ -50,6 +50,6 @@ on my phone, then history, Wrapped and patterns to look back on.
   Vitest tests.
 - **No pressure, ever.** Never add streaks, missed-day counts, guilt messages,
   countdowns or required fields. A missed day is just blank.
-- **Secrets stay on the server.** The Supabase service-role key, Spotify client
-  secret and password hash are only used in server code. Never commit `.env*`
+- **Secrets stay on the server.** The Supabase secret key, Spotify client
+  secret, password hash and session secret are only used in server code. Never commit `.env*`
   files; keep `.env.example` current.

@@ -27,7 +27,7 @@ this section and the schema below.
 | **Song of the day** | No automatic suggestion and no Spotify login. I search and pick. Search runs through a server route that calls Spotify's search API with an app-only token (Client Credentials flow: just a client ID and secret). |
 | **Weather** | Open-Meteo (free, no API key), for a fixed home location (`HOME_LAT`, `HOME_LON`). Fetched server-side when the entry is first created; stores a short daily summary. |
 | **Login** | One password stored as a scrypt hash in an env var (`APP_PASSWORD_HASH`). Logging in sets a one-year httpOnly cookie signed with `SESSION_SECRET` (no session table). `proxy.ts` (Next.js 16's renamed middleware) protects every route except `/login` and the icons/manifest. Server actions that touch data must also check the cookie themselves, not rely on the proxy alone. |
-| **Database access** | All reads and writes go through server code (Server Actions / Route Handlers) using the Supabase service-role key, which never reaches the browser. RLS is enabled on every table with no policies, so the public anon key can't read anything. |
+| **Database access** | All reads and writes go through server code (Server Actions / Route Handlers) using the Supabase secret key (`SUPABASE_SECRET_KEY`, the service role), which never reaches the browser. RLS is enabled on every table with no policies, so the publishable (public) key can't read or write anything. |
 | **Photos** | Private Supabase Storage bucket `photos`. Resized in the browser to ~1600px JPEG before upload. Shown through short-lived signed URLs. |
 | **Weeks** | A week runs Monday to Sunday. A month is a calendar month. |
 | **Reminder** | The 10pm reminder is a phone alarm or Shortcut I set up myself. The app sends no notifications. |
