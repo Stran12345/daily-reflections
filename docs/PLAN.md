@@ -152,7 +152,7 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
   **Test it:** the migration runs; a temporary server page reads `entries` and
   shows "0 entries"; the anon key can't read the table.
 
-- [ ] **6. Day boundary helper.** `lib/day.ts`: `entryDateFor(now, timezone)`
+- [x] **6. Day boundary helper.** `lib/day.ts`: `entryDateFor(now, timezone)`
   applying the 4am rule, plus `isSunday(date)`. Unit tests, including 11:59pm,
   12:30am, 4:00am and daylight-saving changes.
   **Test it:** `npm test` passes.
