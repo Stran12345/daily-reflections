@@ -169,7 +169,7 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
   single-choice answer moves to the next card; going back keeps my answers;
   one-handed use feels easy.
 
-- [ ] **8. Save and reload today's entry.** Autosave server action that
+- [x] **8. Save and reload today's entry.** Autosave server action that
   upserts `entries` + `answers` for today's `entry_date`. Page loads today's
   answers if they exist.
   **Test it:** tap some answers, close the app, reopen it: the answers are
