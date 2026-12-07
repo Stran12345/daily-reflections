@@ -94,3 +94,8 @@ export function toggleOption(selected: string[], optionKey: string, multi: boole
   }
   return multi ? [...selected, optionKey] : [optionKey];
 }
+
+// Display labels for an answer, in the question's option order (not tap order).
+export function answerLabels(question: Question, selected: string[]): string[] {
+  return question.options.filter((option) => selected.includes(option.key)).map((option) => option.label);
+}

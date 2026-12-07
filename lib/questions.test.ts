@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { QUESTIONS, toggleOption } from "./questions";
+import { answerLabels, QUESTIONS, toggleOption } from "./questions";
 
 describe("QUESTIONS", () => {
   it("has the six questions in the spec's order", () => {
@@ -36,5 +36,17 @@ describe("toggleOption", () => {
     const selected = ["gym"];
     toggleOption(selected, "class", true);
     expect(selected).toEqual(["gym"]);
+  });
+});
+
+describe("answerLabels", () => {
+  const timeSpent = QUESTIONS.find((q) => q.key === "time_spent")!;
+
+  it("shows labels in the question's order, whatever the tap order", () => {
+    expect(answerLabels(timeSpent, ["gym", "coding_project"])).toEqual(["coding/project", "gym"]);
+  });
+
+  it("is empty when nothing is picked", () => {
+    expect(answerLabels(timeSpent, [])).toEqual([]);
   });
 });

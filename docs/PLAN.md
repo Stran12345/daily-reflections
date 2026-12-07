@@ -16,6 +16,7 @@ this section and the schema below.
 | Topic | Decision |
 |-------|----------|
 | **Which day an entry belongs to** | Days are counted in my timezone (`APP_TIMEZONE`, e.g. `America/New_York`). Anything before **4:00am** counts as the previous day, so a 12:30am check-in still lands on "today". |
+| **Check-in flow** | One card per question, with a 6-segment progress bar (tap to jump). Single-choice: tapping an answer highlights it and moves on after ~350ms; tapping it again clears it and stays. Multi-select: Next button. Back / Next (or Skip when empty) at the bottom. After the last question, a summary card lists every answer; tap a row to edit. Later parts of the check-in (one-liner, photo, song) become further cards. |
 | **Saving** | Autosave each change (debounced). No submit button, so closing the app never loses anything. Reopening the check-in the same day edits the same entry. |
 | **When an entry exists** | A row is created on the first saved answer. Date and weather alone never create an entry. |
 | **Question definitions** | The six questions and their built-in options live in code (`lib/questions.ts`), not in the database. Answers store stable option keys (e.g. `coding_project`), not display labels. |
@@ -160,10 +161,13 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
 #### Check-in page
 
 - [ ] **7. Question UI (no saving yet).** `lib/questions.ts` with the six
-  questions. `/` shows the check-in: big tappable chips, single- and
-  multi-select behaving correctly. Q3 shows "nobody really" only for now.
-  **Test it:** on my phone, taps select and deselect correctly; one-handed use
-  feels easy.
+  questions. `/` shows the check-in as one card per question: big tappable
+  chips, single-choice answers move on by themselves, Back / Next / Skip,
+  tappable progress bar, and a summary card at the end. Q3 shows "nobody
+  really" only for now.
+  **Test it:** on my phone, taps select and deselect correctly; picking a
+  single-choice answer moves to the next card; going back keeps my answers;
+  one-handed use feels easy.
 
 - [ ] **8. Save and reload today's entry.** Autosave server action that
   upserts `entries` + `answers` for today's `entry_date`. Page loads today's
