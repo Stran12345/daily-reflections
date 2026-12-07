@@ -5,6 +5,9 @@ export type QuestionKey = "day_type" | "time_spent" | "who" | "energy" | "highli
 
 export type Option = { key: string; label: string };
 
+// A day's taps: question key → selected option keys. Unanswered questions are left out.
+export type Answers = Partial<Record<QuestionKey, string[]>>;
+
 export type Question = {
   key: QuestionKey;
   prompt: string;
@@ -98,4 +101,30 @@ export function toggleOption(selected: string[], optionKey: string, multi: boole
 // Display labels for an answer, in the question's option order (not tap order).
 export function answerLabels(question: Question, selected: string[]): string[] {
   return question.options.filter((option) => selected.includes(option.key)).map((option) => option.label);
+}
+
+// Checks an answer sent from the browser before it is saved: a real question, only that
+// question's options, no duplicates, and at most one for single-choice questions.
+export function cleanAnswer(questionKey: string, selected: unknown): { questionKey: QuestionKey; selected: string[] } {
+  const question = QUESTIONS.find((q) => q.key === questionKey);
+  if (!question) throw new Error(`Unknown question: ${questionKey}`);
+  if (!Array.isArray(selected)) throw new Error(`Answer for ${questionKey} is not a list.`);
+
+  const valid = new Set(question.options.map((o) => o.key));
+  for (const key of selected) {
+    if (typeof key !== "string" || !valid.has(key)) throw new Error(`Unknown option for ${questionKey}: ${String(key)}`);
+  }
+  const unique = [...new Set(selected as string[])];
+  if (!question.multi && unique.length > 1) throw new Error(`${questionKey} takes one answer.`);
+  return { questionKey: question.key, selected: unique };
+}
+
+// Which card to open on: the one after the last answered question, or the summary
+// (index QUESTIONS.length) if the last question is answered. Fresh day: the first card.
+export function startingCard(answers: Answers): number {
+  let lastAnswered = -1;
+  QUESTIONS.forEach((question, i) => {
+    if ((answers[question.key]?.length ?? 0) > 0) lastAnswered = i;
+  });
+  return lastAnswered + 1;
 }

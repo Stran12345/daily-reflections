@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerLabels, QUESTIONS, toggleOption } from "./questions";
+import { answerLabels, cleanAnswer, QUESTIONS, startingCard, toggleOption } from "./questions";
 
 describe("QUESTIONS", () => {
   it("has the six questions in the spec's order", () => {
@@ -48,5 +48,50 @@ describe("answerLabels", () => {
 
   it("is empty when nothing is picked", () => {
     expect(answerLabels(timeSpent, [])).toEqual([]);
+  });
+});
+
+describe("cleanAnswer", () => {
+  it("accepts valid answers", () => {
+    expect(cleanAnswer("day_type", ["fun"])).toEqual({ questionKey: "day_type", selected: ["fun"] });
+    expect(cleanAnswer("time_spent", ["gym", "class"])).toEqual({ questionKey: "time_spent", selected: ["gym", "class"] });
+    expect(cleanAnswer("energy", [])).toEqual({ questionKey: "energy", selected: [] });
+  });
+
+  it("drops duplicates", () => {
+    expect(cleanAnswer("time_spent", ["gym", "gym"]).selected).toEqual(["gym"]);
+  });
+
+  it("rejects unknown questions and options", () => {
+    expect(() => cleanAnswer("mood", ["5"])).toThrow(/Unknown question/);
+    expect(() => cleanAnswer("day_type", ["gym"])).toThrow(/Unknown option/);
+    expect(() => cleanAnswer("day_type", [42])).toThrow(/Unknown option/);
+    expect(() => cleanAnswer("day_type", "fun")).toThrow(/not a list/);
+  });
+
+  it("rejects two answers to a single-choice question", () => {
+    expect(() => cleanAnswer("energy", ["low", "high"])).toThrow(/one answer/);
+  });
+});
+
+describe("startingCard", () => {
+  it("starts at the first card on a fresh day", () => {
+    expect(startingCard({})).toBe(0);
+  });
+
+  it("resumes after the last answered question", () => {
+    expect(startingCard({ day_type: ["fun"], time_spent: ["gym"] })).toBe(2);
+  });
+
+  it("skipped questions earlier on don't pull it back", () => {
+    expect(startingCard({ day_type: ["fun"], energy: ["low"] })).toBe(4);
+  });
+
+  it("opens the summary once the last question is answered", () => {
+    expect(startingCard({ tomorrow: ["neutral"] })).toBe(QUESTIONS.length);
+  });
+
+  it("ignores empty answers", () => {
+    expect(startingCard({ day_type: ["fun"], energy: [] })).toBe(1);
   });
 });

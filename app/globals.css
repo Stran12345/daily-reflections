@@ -337,3 +337,27 @@ a {
   font-weight: 400;
   color: var(--muted);
 }
+
+/* Save status: one quiet line above the progress bar. */
+.save-status {
+  min-height: 20px;
+  margin-bottom: -12px;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  text-align: right;
+  color: var(--muted);
+  background: none;
+  border: none;
+}
+
+.save-status-error {
+  min-height: 44px;
+  margin-bottom: -8px;
+  color: #f0a3a3;
+  text-decoration: underline;
+}
+
+.loading {
+  color: var(--muted);
+}

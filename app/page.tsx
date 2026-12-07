@@ -1,5 +1,9 @@
+import { Suspense } from "react";
+import { connection } from "next/server";
 import { CheckIn } from "./check-in";
 import { logout } from "./login/actions";
+import { entryDateFor, getAppTimeZone } from "@/lib/day";
+import { getAnswers } from "@/lib/entries";
 
 export default function Home() {
   return (
@@ -12,7 +16,18 @@ export default function Home() {
           </button>
         </form>
       </header>
-      <CheckIn />
+      <Suspense fallback={<p className="loading">Loading…</p>}>
+        <TodaysCheckIn />
+      </Suspense>
     </main>
   );
+}
+
+// Reads the clock and the database, so it runs per request, behind the Suspense boundary.
+async function TodaysCheckIn() {
+  await connection();
+  const entryDate = entryDateFor(new Date(), getAppTimeZone());
+  const answers = await getAnswers(entryDate);
+  // key: a new day starts a fresh check-in instead of reusing yesterday's state.
+  return <CheckIn key={entryDate} entryDate={entryDate} initialAnswers={answers} />;
 }

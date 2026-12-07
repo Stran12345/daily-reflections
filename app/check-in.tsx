@@ -1,21 +1,24 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { answerLabels, QUESTIONS, toggleOption, type QuestionKey } from "@/lib/questions";
-
-type Answers = Partial<Record<QuestionKey, string[]>>;
+import { saveAnswerAction } from "./actions";
+import { answerLabels, QUESTIONS, startingCard, toggleOption, type Answers, type QuestionKey } from "@/lib/questions";
 
 // After a single-choice tap, wait this long before moving on, so the highlight is seen.
 const ADVANCE_DELAY_MS = 350;
+// Save this long after the last change, so quick re-taps become one save.
+const SAVE_DELAY_MS = 500;
 const SUMMARY = QUESTIONS.length; // the card after the last question
 
-// The nightly check-in: one question per card, then a summary.
-// Step 7: tapping only, nothing is saved yet (step 8).
-export function CheckIn() {
-  const [answers, setAnswers] = useState<Answers>({});
-  const [index, setIndex] = useState(0);
+type SaveStatus = "idle" | "saving" | "saved" | "error";
+
+// The nightly check-in: one question per card, then a summary. Every change autosaves.
+export function CheckIn({ entryDate, initialAnswers }: { entryDate: string; initialAnswers: Answers }) {
+  const [answers, setAnswers] = useState<Answers>(initialAnswers);
+  const [index, setIndex] = useState(() => startingCard(initialAnswers));
   const [direction, setDirection] = useState<"forward" | "back">("forward");
   const advanceTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const save = useAutosave(entryDate, answers);
 
   useEffect(() => () => clearTimeout(advanceTimer.current), []);
 
@@ -30,6 +33,7 @@ export function CheckIn() {
     const current = answers[question.key] ?? [];
     const updated = toggleOption(current, optionKey, question.multi);
     setAnswers({ ...answers, [question.key]: updated });
+    save.changed(question.key);
 
     clearTimeout(advanceTimer.current);
     // Single choice picked (not cleared): move on by itself.
@@ -43,6 +47,7 @@ export function CheckIn() {
 
   return (
     <div className="stepper">
+      <SaveIndicator status={save.status} onRetry={save.retry} />
       <nav className="progress" aria-label="Questions">
         {QUESTIONS.map((question, i) => (
           <button
@@ -138,5 +143,77 @@ function SummaryCard({ answers, onEdit }: { answers: Answers; onEdit: (index: nu
         })}
       </ul>
     </section>
+  );
+}
+
+// Saves changed questions SAVE_DELAY_MS after the last tap, one save at a time and in order.
+// Unsaved changes are sent straight away when the app is closed or switched away from.
+function useAutosave(entryDate: string, answers: Answers) {
+  const [status, setStatus] = useState<SaveStatus>("idle");
+  const latest = useRef(answers);
+  const dirty = useRef(new Set<QuestionKey>());
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    latest.current = answers;
+  }, [answers]);
+
+  function flush() {
+    clearTimeout(timer.current);
+    if (dirty.current.size === 0) return;
+    const keys = [...dirty.current];
+    dirty.current.clear();
+    setStatus("saving");
+
+    queue.current = queue.current.then(async () => {
+      try {
+        for (const key of keys) {
+          await saveAnswerAction(entryDate, key, latest.current[key] ?? []);
+        }
+        if (dirty.current.size === 0) setStatus("saved");
+      } catch {
+        keys.forEach((key) => dirty.current.add(key)); // keep them for the retry
+        setStatus("error");
+      }
+    });
+  }
+
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      clearTimeout(timer.current);
+    };
+    // flush only reads refs, so the listener never goes stale.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return {
+    status,
+    changed(key: QuestionKey) {
+      dirty.current.add(key);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(flush, SAVE_DELAY_MS);
+    },
+    retry: flush,
+  };
+}
+
+function SaveIndicator({ status, onRetry }: { status: SaveStatus; onRetry: () => void }) {
+  if (status === "error") {
+    return (
+      <button type="button" className="save-status save-status-error" onClick={onRetry}>
+        Couldn&apos;t save. Tap to retry.
+      </button>
+    );
+  }
+  return (
+    <p className="save-status" aria-live="polite">
+      {status === "saving" ? "Saving…" : status === "saved" ? "Saved" : " "}
+    </p>
   );
 }

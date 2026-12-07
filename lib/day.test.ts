@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { entryDateFor, getAppTimeZone, isSunday } from "./day";
+import { entryDateFor, getAppTimeZone, isSunday, isValidDate } from "./day";
 
 const CHICAGO = "America/Chicago";
 // Times below are written as UTC instants; the comment gives the Chicago wall-clock time.
@@ -80,5 +80,18 @@ describe("getAppTimeZone", () => {
     expect(() => getAppTimeZone()).toThrow(/not set/);
     vi.stubEnv("APP_TIMEZONE", "Central");
     expect(() => getAppTimeZone()).toThrow(/not a valid timezone/);
+  });
+});
+
+describe("isValidDate", () => {
+  it("accepts real dates", () => {
+    expect(isValidDate("2026-12-06")).toBe(true);
+    expect(isValidDate("2028-02-29")).toBe(true); // leap year
+  });
+
+  it("rejects impossible or malformed dates", () => {
+    for (const date of ["2026-02-30", "2027-02-29", "2026-13-01", "2026-12-6", "12/06/2026", "", "2026-12-06T00:00"]) {
+      expect(isValidDate(date), date).toBe(false);
+    }
   });
 });
