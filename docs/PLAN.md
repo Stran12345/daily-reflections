@@ -160,7 +160,7 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
 
 #### Check-in page
 
-- [ ] **7. Question UI (no saving yet).** `lib/questions.ts` with the six
+- [x] **7. Question UI (no saving yet).** `lib/questions.ts` with the six
   questions. `/` shows the check-in as one card per question: big tappable
   chips, single-choice answers move on by themselves, Back / Next / Skip,
   tappable progress bar, and a summary card at the end. Q3 shows "nobody
