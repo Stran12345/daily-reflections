@@ -32,11 +32,10 @@ month can be looked back on as real days instead of a blur.
 **Exactly one entry per day.** Every part is optional; filling in any single
 part counts as an entry for that day.
 
-**One question at a time.** Each question is its own card. Answering a
-single-choice question moves on to the next card by itself; multi-select
-questions have a Next button. Any question can be skipped, and I can always go
-back (Back button, tapping the progress bar, or the summary card at the end) to
-change an answer.
+**One question at a time.** Each question is its own card. Picking an answer
+highlights it; I move on with Next (or Skip). Once a card is answered, an
+"add a note" link appears under it. I can always go back (Back button, tapping
+the progress bar, or the summary card at the end) to change an answer.
 
 ### 2.1 Six tap questions
 

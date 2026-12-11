@@ -16,7 +16,7 @@ this section and the schema below.
 | Topic | Decision |
 |-------|----------|
 | **Which day an entry belongs to** | Days are counted in my timezone (`APP_TIMEZONE`, e.g. `America/New_York`). Anything before **4:00am** counts as the previous day, so a 12:30am check-in still lands on "today". |
-| **Check-in flow** | One card per question, with a 6-segment progress bar (tap to jump). Single-choice: tapping an answer highlights it and moves on after ~350ms; tapping it again clears it and stays. Multi-select: Next button. Back / Next (or Skip when empty) at the bottom. After the last question, a summary card lists every answer; tap a row to edit. Later parts of the check-in (one-liner, photo, song) become further cards. |
+| **Check-in flow** | One card per question, with a 6-segment progress bar (tap to jump). Picking an answer only highlights it; nothing moves on by itself. Back / Next (Skip when the card is empty) at the bottom. "Other" (Q1, Q2, Q5) opens a text box; on single-choice questions it replaces the picked option and vice versa. "+ add a note" appears once a card is answered (an option or "Other" text). After the last question, a summary card lists every answer and note; tap a row to edit. Later parts of the check-in (one-liner, photo, song) become further cards. |
 | **Saving** | Autosave each change (~500ms after the last tap), one save at a time, and immediately when the app is hidden. No submit button. A quiet "Saving… / Saved" line, or "Couldn't save. Tap to retry." Reopening the check-in the same day edits the same entry, opening on the card after the last answered question (or the summary). |
 | **When an entry exists** | A row is created on the first saved answer. Date and weather alone never create an entry. Clearing everything again deletes the row, so an emptied day is just blank. |
 | **Question definitions** | The six questions and their built-in options live in code (`lib/questions.ts`), not in the database. Answers store stable option keys (e.g. `coding_project`), not display labels. |
@@ -176,7 +176,9 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
   still there. Check the rows in Supabase. Only one `entries` row per day.
 
 - [ ] **9. "Other" and "add a note".** "Other" chip (Q1, Q2, Q5) opens a text
-  field; "add a note" link (all six) opens a text box. Both autosave.
+  field; "add a note" link (all six, shown once the card is answered) opens a
+  text box. Both autosave. Single-choice answers no longer move on by
+  themselves.
   **Test it:** both save and reload; the note box stays collapsed until tapped;
   empty text is stored as null, not "".
 

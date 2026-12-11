@@ -3,11 +3,11 @@
 import { requireSession } from "@/lib/auth/require-session";
 import { entryDateFor, getAppTimeZone, isValidDate } from "@/lib/day";
 import { saveAnswer } from "@/lib/entries";
-import { cleanAnswer } from "@/lib/questions";
+import { cleanAnswer, type Answer } from "@/lib/questions";
 
 // Called by the check-in after each change (debounced). Throws on bad input or a failed save,
 // which the check-in shows as "Couldn't save".
-export async function saveAnswerAction(entryDate: string, questionKey: string, selected: string[]): Promise<void> {
+export async function saveAnswerAction(entryDate: string, questionKey: string, answer: Answer): Promise<void> {
   await requireSession();
 
   const today = entryDateFor(new Date(), getAppTimeZone());
@@ -15,6 +15,6 @@ export async function saveAnswerAction(entryDate: string, questionKey: string, s
     throw new Error(`Invalid entry date: ${entryDate}`);
   }
 
-  const answer = cleanAnswer(questionKey, selected);
-  await saveAnswer(entryDate, answer.questionKey, answer.selected);
+  const cleaned = cleanAnswer(questionKey, answer);
+  await saveAnswer(entryDate, cleaned.questionKey, cleaned);
 }

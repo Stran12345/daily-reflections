@@ -361,3 +361,33 @@ a {
 .loading {
   color: var(--muted);
 }
+
+/* "Other" text and notes inside a card */
+.question .input {
+  margin-top: 4px;
+  background: var(--background);
+}
+
+.textarea {
+  min-height: 96px;
+  padding: 14px 16px;
+  line-height: 1.4;
+  resize: none;
+}
+
+.add-note {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0;
+  font: inherit;
+  color: var(--muted);
+  background: none;
+  border: none;
+}
+
+.summary-note {
+  margin-top: 2px;
+  font-size: 15px;
+  color: var(--muted);
+  white-space: pre-wrap;
+}

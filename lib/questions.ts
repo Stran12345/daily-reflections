@@ -5,8 +5,15 @@ export type QuestionKey = "day_type" | "time_spent" | "who" | "energy" | "highli
 
 export type Option = { key: string; label: string };
 
-// A day's taps: question key → selected option keys. Unanswered questions are left out.
-export type Answers = Partial<Record<QuestionKey, string[]>>;
+// One question's answer: tapped option keys, "Other" text and a note ("" when empty).
+export type Answer = { selected: string[]; other: string; note: string };
+
+// A day's answers by question. Questions with nothing in them are left out.
+export type Answers = Partial<Record<QuestionKey, Answer>>;
+
+export const EMPTY_ANSWER: Answer = { selected: [], other: "", note: "" };
+export const MAX_OTHER_LENGTH = 100;
+export const MAX_NOTE_LENGTH = 1000;
 
 export type Question = {
   key: QuestionKey;
@@ -98,25 +105,51 @@ export function toggleOption(selected: string[], optionKey: string, multi: boole
   return multi ? [...selected, optionKey] : [optionKey];
 }
 
-// Display labels for an answer, in the question's option order (not tap order).
-export function answerLabels(question: Question, selected: string[]): string[] {
-  return question.options.filter((option) => selected.includes(option.key)).map((option) => option.label);
+// Answered = an option picked or "Other" text typed. A note alone doesn't count.
+export function isAnswered(answer: Answer | undefined): boolean {
+  return !!answer && (answer.selected.length > 0 || answer.other.trim() !== "");
+}
+
+export function isEmptyAnswer(answer: Answer): boolean {
+  return !isAnswered(answer) && answer.note.trim() === "";
+}
+
+// Display labels for an answer, in the question's option order (not tap order), then "Other" text.
+export function answerLabels(question: Question, answer: Answer): string[] {
+  const labels = question.options.filter((o) => answer.selected.includes(o.key)).map((o) => o.label);
+  const other = answer.other.trim();
+  return other ? [...labels, other] : labels;
 }
 
 // Checks an answer sent from the browser before it is saved: a real question, only that
-// question's options, no duplicates, and at most one for single-choice questions.
-export function cleanAnswer(questionKey: string, selected: unknown): { questionKey: QuestionKey; selected: string[] } {
+// question's options, no duplicates, at most one answer for single-choice questions
+// ("Other" counts as one), "Other" only where the question has it, and length limits.
+// Text is trimmed; empty text becomes null for the database.
+export function cleanAnswer(
+  questionKey: string,
+  raw: unknown,
+): { questionKey: QuestionKey; selected: string[]; otherText: string | null; note: string | null } {
   const question = QUESTIONS.find((q) => q.key === questionKey);
   if (!question) throw new Error(`Unknown question: ${questionKey}`);
-  if (!Array.isArray(selected)) throw new Error(`Answer for ${questionKey} is not a list.`);
+  const answer = raw as Partial<Answer> | null;
+  if (!answer || !Array.isArray(answer.selected)) throw new Error(`Answer for ${questionKey} is malformed.`);
+  if (typeof (answer.other ?? "") !== "string" || typeof (answer.note ?? "") !== "string") {
+    throw new Error(`Answer for ${questionKey} is malformed.`);
+  }
 
   const valid = new Set(question.options.map((o) => o.key));
-  for (const key of selected) {
+  for (const key of answer.selected) {
     if (typeof key !== "string" || !valid.has(key)) throw new Error(`Unknown option for ${questionKey}: ${String(key)}`);
   }
-  const unique = [...new Set(selected as string[])];
-  if (!question.multi && unique.length > 1) throw new Error(`${questionKey} takes one answer.`);
-  return { questionKey: question.key, selected: unique };
+  const selected = [...new Set(answer.selected as string[])];
+  const otherText = (answer.other ?? "").trim() || null;
+  const note = (answer.note ?? "").trim() || null;
+
+  if (otherText && !question.hasOther) throw new Error(`${questionKey} has no "Other".`);
+  if (!question.multi && selected.length + (otherText ? 1 : 0) > 1) throw new Error(`${questionKey} takes one answer.`);
+  if (otherText && otherText.length > MAX_OTHER_LENGTH) throw new Error(`"Other" for ${questionKey} is too long.`);
+  if (note && note.length > MAX_NOTE_LENGTH) throw new Error(`Note for ${questionKey} is too long.`);
+  return { questionKey: question.key, selected, otherText, note };
 }
 
 // Which card to open on: the one after the last answered question, or the summary
@@ -124,7 +157,7 @@ export function cleanAnswer(questionKey: string, selected: unknown): { questionK
 export function startingCard(answers: Answers): number {
   let lastAnswered = -1;
   QUESTIONS.forEach((question, i) => {
-    if ((answers[question.key]?.length ?? 0) > 0) lastAnswered = i;
+    if (isAnswered(answers[question.key])) lastAnswered = i;
   });
   return lastAnswered + 1;
 }

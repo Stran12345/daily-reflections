@@ -2,11 +2,22 @@
 
 import { useEffect, useRef, useState } from "react";
 import { saveAnswerAction } from "./actions";
-import { answerLabels, QUESTIONS, startingCard, toggleOption, type Answers, type QuestionKey } from "@/lib/questions";
+import {
+  answerLabels,
+  EMPTY_ANSWER,
+  isAnswered,
+  isEmptyAnswer,
+  MAX_NOTE_LENGTH,
+  MAX_OTHER_LENGTH,
+  QUESTIONS,
+  startingCard,
+  toggleOption,
+  type Answer,
+  type Answers,
+  type QuestionKey,
+} from "@/lib/questions";
 
-// After a single-choice tap, wait this long before moving on, so the highlight is seen.
-const ADVANCE_DELAY_MS = 350;
-// Save this long after the last change, so quick re-taps become one save.
+// Save this long after the last change, so quick re-taps and typing become one save.
 const SAVE_DELAY_MS = 500;
 const SUMMARY = QUESTIONS.length; // the card after the last question
 
@@ -17,33 +28,19 @@ export function CheckIn({ entryDate, initialAnswers }: { entryDate: string; init
   const [answers, setAnswers] = useState<Answers>(initialAnswers);
   const [index, setIndex] = useState(() => startingCard(initialAnswers));
   const [direction, setDirection] = useState<"forward" | "back">("forward");
-  const advanceTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const save = useAutosave(entryDate, answers);
 
-  useEffect(() => () => clearTimeout(advanceTimer.current), []);
-
   function goTo(next: number) {
-    clearTimeout(advanceTimer.current);
     setDirection(next < index ? "back" : "forward");
     setIndex(next);
   }
 
-  function tap(questionIndex: number, optionKey: string) {
-    const question = QUESTIONS[questionIndex];
-    const current = answers[question.key] ?? [];
-    const updated = toggleOption(current, optionKey, question.multi);
-    setAnswers({ ...answers, [question.key]: updated });
-    save.changed(question.key);
-
-    clearTimeout(advanceTimer.current);
-    // Single choice picked (not cleared): move on by itself.
-    if (!question.multi && updated.length > 0) {
-      advanceTimer.current = setTimeout(() => {
-        setDirection("forward");
-        setIndex(questionIndex + 1);
-      }, ADVANCE_DELAY_MS);
-    }
+  function change(questionKey: QuestionKey, answer: Answer) {
+    setAnswers((current) => ({ ...current, [questionKey]: answer }));
+    save.changed(questionKey);
   }
+
+  const current = index < SUMMARY ? (answers[QUESTIONS[index].key] ?? EMPTY_ANSWER) : undefined;
 
   return (
     <div className="stepper">
@@ -54,7 +51,7 @@ export function CheckIn({ entryDate, initialAnswers }: { entryDate: string; init
             key={question.key}
             type="button"
             className="progress-dot"
-            data-state={i === index ? "current" : (answers[question.key]?.length ?? 0) > 0 ? "answered" : "empty"}
+            data-state={i === index ? "current" : isAnswered(answers[question.key]) ? "answered" : "empty"}
             aria-label={`Question ${i + 1}: ${question.prompt}`}
             aria-current={i === index ? "step" : undefined}
             onClick={() => goTo(i)}
@@ -63,12 +60,8 @@ export function CheckIn({ entryDate, initialAnswers }: { entryDate: string; init
       </nav>
 
       <div key={index} className="card" data-direction={direction}>
-        {index < SUMMARY ? (
-          <QuestionCard
-            index={index}
-            selected={answers[QUESTIONS[index].key] ?? []}
-            onTap={(optionKey) => tap(index, optionKey)}
-          />
+        {current ? (
+          <QuestionCard index={index} answer={current} onChange={(answer) => change(QUESTIONS[index].key, answer)} />
         ) : (
           <SummaryCard answers={answers} onEdit={goTo} />
         )}
@@ -78,9 +71,9 @@ export function CheckIn({ entryDate, initialAnswers }: { entryDate: string; init
         <button type="button" className="nav-button" onClick={() => goTo(index - 1)} disabled={index === 0}>
           Back
         </button>
-        {index < SUMMARY && (
+        {current && (
           <button type="button" className="nav-button nav-button-primary" onClick={() => goTo(index + 1)}>
-            {(answers[QUESTIONS[index].key]?.length ?? 0) > 0 ? "Next" : "Skip"}
+            {isEmptyAnswer(current) ? "Skip" : "Next"}
           </button>
         )}
       </div>
@@ -90,14 +83,41 @@ export function CheckIn({ entryDate, initialAnswers }: { entryDate: string; init
 
 function QuestionCard({
   index,
-  selected,
-  onTap,
+  answer,
+  onChange,
 }: {
   index: number;
-  selected: string[];
-  onTap: (optionKey: string) => void;
+  answer: Answer;
+  onChange: (answer: Answer) => void;
 }) {
   const question = QUESTIONS[index];
+  // The card remounts on every move, so these start from what's saved.
+  const [otherOpen, setOtherOpen] = useState(answer.other !== "");
+  const [noteOpen, setNoteOpen] = useState(answer.note !== "");
+
+  function tapOption(optionKey: string) {
+    const selected = toggleOption(answer.selected, optionKey, question.multi);
+    // Single choice: picking an option replaces "Other".
+    if (!question.multi && selected.length > 0) {
+      setOtherOpen(false);
+      onChange({ ...answer, selected, other: "" });
+    } else {
+      onChange({ ...answer, selected });
+    }
+  }
+
+  function tapOther() {
+    if (otherOpen) {
+      // Tapping a picked chip clears it, "Other" included.
+      setOtherOpen(false);
+      onChange({ ...answer, other: "" });
+    } else {
+      setOtherOpen(true);
+      // Single choice: "Other" replaces the picked option.
+      if (!question.multi && answer.selected.length > 0) onChange({ ...answer, selected: [] });
+    }
+  }
+
   return (
     <section className="question">
       <p className="card-count">
@@ -111,13 +131,51 @@ function QuestionCard({
             key={option.key}
             type="button"
             className="chip"
-            aria-pressed={selected.includes(option.key)}
-            onClick={() => onTap(option.key)}
+            aria-pressed={answer.selected.includes(option.key)}
+            onClick={() => tapOption(option.key)}
           >
             {option.label}
           </button>
         ))}
+        {question.hasOther && (
+          <button type="button" className="chip" aria-pressed={otherOpen} onClick={tapOther}>
+            Other
+          </button>
+        )}
       </div>
+
+      {otherOpen && (
+        <input
+          className="input"
+          aria-label={`${question.prompt}: other`}
+          placeholder="Type it"
+          value={answer.other}
+          maxLength={MAX_OTHER_LENGTH}
+          autoFocus
+          enterKeyHint="done"
+          onChange={(e) => onChange({ ...answer, other: e.target.value })}
+          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+        />
+      )}
+
+      {noteOpen ? (
+        <textarea
+          className="input textarea"
+          aria-label={`Note for ${question.prompt}`}
+          placeholder="Add a note"
+          value={answer.note}
+          maxLength={MAX_NOTE_LENGTH}
+          rows={3}
+          autoFocus={answer.note === ""}
+          onChange={(e) => onChange({ ...answer, note: e.target.value })}
+        />
+      ) : (
+        isAnswered(answer) && (
+          <button type="button" className="add-note" onClick={() => setNoteOpen(true)}>
+            + add a note
+          </button>
+        )
+      )}
     </section>
   );
 }
@@ -129,7 +187,9 @@ function SummaryCard({ answers, onEdit }: { answers: Answers; onEdit: (index: nu
       <p className="question-hint">Tap anything to change it.</p>
       <ul className="summary-list">
         {QUESTIONS.map((question, i) => {
-          const labels = answerLabels(question, answers[question.key] ?? []);
+          const answer = answers[question.key] ?? EMPTY_ANSWER;
+          const labels = answerLabels(question, answer);
+          const note = answer.note.trim();
           return (
             <li key={question.key}>
               <button type="button" className="summary-row" onClick={() => onEdit(i)}>
@@ -137,6 +197,7 @@ function SummaryCard({ answers, onEdit }: { answers: Answers; onEdit: (index: nu
                 <span className={labels.length ? "summary-answer" : "summary-answer summary-empty"}>
                   {labels.length ? labels.join(", ") : "skipped"}
                 </span>
+                {note && <span className="summary-note">{note}</span>}
               </button>
             </li>
           );
@@ -169,7 +230,7 @@ function useAutosave(entryDate: string, answers: Answers) {
     queue.current = queue.current.then(async () => {
       try {
         for (const key of keys) {
-          await saveAnswerAction(entryDate, key, latest.current[key] ?? []);
+          await saveAnswerAction(entryDate, key, latest.current[key] ?? EMPTY_ANSWER);
         }
         if (dirty.current.size === 0) setStatus("saved");
       } catch {
