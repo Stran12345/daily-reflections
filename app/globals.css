@@ -391,3 +391,70 @@ a {
   color: var(--muted);
   white-space: pre-wrap;
 }
+
+/* People: "+ someone new", and the optional highlight person */
+.chip-add {
+  color: var(--muted);
+  background: none;
+  border: 1px dashed var(--muted);
+}
+
+.chip-small {
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 15px;
+}
+
+.sub-question {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.sub-question .chips {
+  margin-top: 4px;
+}
+
+.add-person {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.add-person .input {
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
+}
+
+.add-person-button {
+  min-height: 52px;
+  padding: 0 18px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--background);
+  background: var(--accent);
+  border: none;
+  border-radius: 14px;
+}
+
+.add-person-button:disabled {
+  opacity: 0.5;
+}
+
+.add-person-cancel {
+  min-width: 44px;
+  min-height: 44px;
+  font: inherit;
+  color: var(--muted);
+  background: none;
+  border: none;
+}
+
+.add-person-error {
+  flex-basis: 100%;
+  text-align: left;
+}

@@ -1,3 +1,5 @@
+import { isPersonId, type Person } from "./people";
+
 // The six nightly questions, in order (docs/SPEC.md §2.1). Answers store the option
 // `key`, never the label, so labels can be reworded without breaking history.
 
@@ -5,13 +7,14 @@ export type QuestionKey = "day_type" | "time_spent" | "who" | "energy" | "highli
 
 export type Option = { key: string; label: string };
 
-// One question's answer: tapped option keys, "Other" text and a note ("" when empty).
-export type Answer = { selected: string[]; other: string; note: string };
+// One question's answer: tapped option keys, "Other" text, a note ("" when empty), and people
+// (ids): everyone I saw for "who", or the optional highlight person (at most one) for "highlight".
+export type Answer = { selected: string[]; other: string; note: string; people: string[] };
 
 // A day's answers by question. Questions with nothing in them are left out.
 export type Answers = Partial<Record<QuestionKey, Answer>>;
 
-export const EMPTY_ANSWER: Answer = { selected: [], other: "", note: "" };
+export const EMPTY_ANSWER: Answer = { selected: [], other: "", note: "", people: [] };
 export const MAX_OTHER_LENGTH = 100;
 export const MAX_NOTE_LENGTH = 1000;
 
@@ -55,7 +58,7 @@ export const QUESTIONS: Question[] = [
   {
     key: "who",
     prompt: "Who you saw",
-    multi: true, // people chips are added in step 10; "nobody" clears them
+    multi: true, // people chips come from the people table; "nobody" and people clear each other
     hasOther: false,
     options: [{ key: "nobody", label: "nobody really" }],
   },
@@ -105,18 +108,25 @@ export function toggleOption(selected: string[], optionKey: string, multi: boole
   return multi ? [...selected, optionKey] : [optionKey];
 }
 
-// Answered = an option picked or "Other" text typed. A note alone doesn't count.
+// Answered = an option or person picked, or "Other" text typed. A note alone doesn't count.
 export function isAnswered(answer: Answer | undefined): boolean {
-  return !!answer && (answer.selected.length > 0 || answer.other.trim() !== "");
+  return !!answer && (answer.selected.length > 0 || answer.people.length > 0 || answer.other.trim() !== "");
 }
 
 export function isEmptyAnswer(answer: Answer): boolean {
   return !isAnswered(answer) && answer.note.trim() === "";
 }
 
-// Display labels for an answer, in the question's option order (not tap order), then "Other" text.
-export function answerLabels(question: Question, answer: Answer): string[] {
-  const labels = question.options.filter((o) => answer.selected.includes(o.key)).map((o) => o.label);
+// Display labels for an answer: people first for "who", then options in the question's order
+// (not tap order), then "Other" text. The highlight person shows as "a person (Sam)".
+export function answerLabels(question: Question, answer: Answer, people: Person[] = []): string[] {
+  const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? "someone";
+  let labels = question.options.filter((o) => answer.selected.includes(o.key)).map((o) => o.label);
+  if (question.key === "who") {
+    labels = [...answer.people.map(nameOf), ...labels];
+  } else if (question.key === "highlight" && answer.people[0]) {
+    labels = labels.map((label) => (label === "a person" ? `a person (${nameOf(answer.people[0])})` : label));
+  }
   const other = answer.other.trim();
   return other ? [...labels, other] : labels;
 }
@@ -128,7 +138,7 @@ export function answerLabels(question: Question, answer: Answer): string[] {
 export function cleanAnswer(
   questionKey: string,
   raw: unknown,
-): { questionKey: QuestionKey; selected: string[]; otherText: string | null; note: string | null } {
+): { questionKey: QuestionKey; selected: string[]; otherText: string | null; note: string | null; people: string[] } {
   const question = QUESTIONS.find((q) => q.key === questionKey);
   if (!question) throw new Error(`Unknown question: ${questionKey}`);
   const answer = raw as Partial<Answer> | null;
@@ -149,7 +159,21 @@ export function cleanAnswer(
   if (!question.multi && selected.length + (otherText ? 1 : 0) > 1) throw new Error(`${questionKey} takes one answer.`);
   if (otherText && otherText.length > MAX_OTHER_LENGTH) throw new Error(`"Other" for ${questionKey} is too long.`);
   if (note && note.length > MAX_NOTE_LENGTH) throw new Error(`Note for ${questionKey} is too long.`);
-  return { questionKey: question.key, selected, otherText, note };
+
+  const rawPeople = answer.people ?? [];
+  if (!Array.isArray(rawPeople) || !rawPeople.every(isPersonId)) throw new Error(`People for ${questionKey} are malformed.`);
+  const people = [...new Set(rawPeople)];
+  if (people.length > 0) {
+    if (question.key === "who") {
+      if (selected.includes("nobody")) throw new Error(`"nobody" and people can't both be picked.`);
+    } else if (question.key === "highlight") {
+      if (people.length > 1) throw new Error("The highlight is one person.");
+      if (!selected.includes("person")) throw new Error(`A highlight person needs "a person" picked.`);
+    } else {
+      throw new Error(`${questionKey} has no people.`);
+    }
+  }
+  return { questionKey: question.key, selected, otherText, note, people };
 }
 
 // Which card to open on: the one after the last answered question, or the summary

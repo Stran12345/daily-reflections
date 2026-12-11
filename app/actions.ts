@@ -2,7 +2,8 @@
 
 import { requireSession } from "@/lib/auth/require-session";
 import { entryDateFor, getAppTimeZone, isValidDate } from "@/lib/day";
-import { saveAnswer } from "@/lib/entries";
+import { addPerson, saveAnswer } from "@/lib/entries";
+import type { Person } from "@/lib/people";
 import { cleanAnswer, type Answer } from "@/lib/questions";
 
 // Called by the check-in after each change (debounced). Throws on bad input or a failed save,
@@ -17,4 +18,11 @@ export async function saveAnswerAction(entryDate: string, questionKey: string, a
 
   const cleaned = cleanAnswer(questionKey, answer);
   await saveAnswer(entryDate, cleaned.questionKey, cleaned);
+}
+
+// "+ someone new": adds the person (or finds them, if the name already exists) and returns them.
+export async function addPersonAction(name: string): Promise<Person> {
+  await requireSession();
+  if (typeof name !== "string") throw new Error("A name is required.");
+  return addPerson(name);
 }

@@ -1,23 +1,68 @@
-// Reading and writing a day's entry. Server-only: goes through lib/db.ts.
+// Reading and writing a day's entry, and the people list. Server-only: goes through lib/db.ts.
 import "server-only";
 import { db } from "./db";
+import { cleanName, type Person } from "./people";
 import type { Answers, QuestionKey } from "./questions";
 
 type AnswerRow = { question_key: QuestionKey; selected: string[]; other_text: string | null; note: string | null };
+type EntryRow = {
+  highlight_person_id: string | null;
+  answers: AnswerRow[];
+  entry_people: { person_id: string }[];
+};
 
 export async function getAnswers(entryDate: string): Promise<Answers> {
   const { data, error } = await db()
     .from("entries")
-    .select("answers(question_key, selected, other_text, note)")
+    .select("highlight_person_id, answers(question_key, selected, other_text, note), entry_people(person_id)")
     .eq("entry_date", entryDate)
-    .maybeSingle();
+    .maybeSingle<EntryRow>();
   if (error) throw new Error(`Loading ${entryDate}: ${error.message}`);
+  if (!data) return {};
 
   const answers: Answers = {};
-  for (const row of (data?.answers ?? []) as AnswerRow[]) {
-    answers[row.question_key] = { selected: row.selected, other: row.other_text ?? "", note: row.note ?? "" };
+  for (const row of data.answers) {
+    let people: string[] = [];
+    if (row.question_key === "who") people = data.entry_people.map((p) => p.person_id);
+    if (row.question_key === "highlight" && data.highlight_person_id) people = [data.highlight_person_id];
+    answers[row.question_key] = { selected: row.selected, other: row.other_text ?? "", note: row.note ?? "", people };
   }
   return answers;
+}
+
+// Everyone I've named, most-seen first (then A–Z), so the usual people are the first chips.
+// Hidden people are left out unless one of `keepIds` (people already picked) is hidden.
+export async function getPeople(keepIds: string[] = []): Promise<Person[]> {
+  const { data, error } = await db().from("people").select("id, name, hidden, entry_people(count)");
+  if (error) throw new Error(`Loading people: ${error.message}`);
+
+  return (data as { id: string; name: string; hidden: boolean; entry_people: { count: number }[] }[])
+    .filter((p) => !p.hidden || keepIds.includes(p.id))
+    .map((p) => ({ id: p.id, name: p.name, seen: p.entry_people[0]?.count ?? 0 }))
+    .sort((a, b) => b.seen - a.seen || a.name.localeCompare(b.name))
+    .map(({ id, name }) => ({ id, name }));
+}
+
+// Adds a person, or returns the existing one if the name matches ("Sam" = "sam "),
+// un-hiding them if they were hidden.
+export async function addPerson(rawName: string): Promise<Person> {
+  const cleaned = cleanName(rawName);
+  if (!cleaned) throw new Error("A name needs 1–60 characters.");
+
+  const existing = await db().from("people").select("id, name, hidden").eq("name_normalized", cleaned.normalized).maybeSingle();
+  if (existing.error) throw new Error(`Adding ${cleaned.name}: ${existing.error.message}`);
+  if (existing.data) {
+    if (existing.data.hidden) await db().from("people").update({ hidden: false }).eq("id", existing.data.id);
+    return { id: existing.data.id, name: existing.data.name };
+  }
+
+  const inserted = await db()
+    .from("people")
+    .insert({ name: cleaned.name, name_normalized: cleaned.normalized })
+    .select("id, name")
+    .single();
+  if (inserted.error) throw new Error(`Adding ${cleaned.name}: ${inserted.error.message}`);
+  return inserted.data;
 }
 
 // Saves one question's answer (already checked by cleanAnswer). The day's entry is created on
@@ -26,9 +71,9 @@ export async function getAnswers(entryDate: string): Promise<Answers> {
 export async function saveAnswer(
   entryDate: string,
   questionKey: QuestionKey,
-  answer: { selected: string[]; otherText: string | null; note: string | null },
+  answer: { selected: string[]; otherText: string | null; note: string | null; people: string[] },
 ): Promise<void> {
-  if (answer.selected.length === 0 && !answer.otherText && !answer.note) {
+  if (answer.selected.length === 0 && answer.people.length === 0 && !answer.otherText && !answer.note) {
     return deleteAnswer(entryDate, questionKey);
   }
 
@@ -38,24 +83,22 @@ export async function saveAnswer(
     .select("id")
     .single();
   if (entry.error) throw new Error(`Saving ${entryDate}: ${entry.error.message}`);
+  const entryId: string = entry.data.id;
 
   const saved = await db()
     .from("answers")
     .upsert(
-      {
-        entry_id: entry.data.id,
-        question_key: questionKey,
-        selected: answer.selected,
-        other_text: answer.otherText,
-        note: answer.note,
-      },
+      { entry_id: entryId, question_key: questionKey, selected: answer.selected, other_text: answer.otherText, note: answer.note },
       { onConflict: "entry_id,question_key" },
     );
   if (saved.error) throw new Error(`Saving ${questionKey}: ${saved.error.message}`);
+
+  if (questionKey === "who") await setPeopleSeen(entryId, answer.people);
+  if (questionKey === "highlight") await setHighlightPerson(entryId, answer.people[0] ?? null);
 }
 
-// An answer with nothing left in it is deleted. If that leaves the day empty, the day is
-// removed too: a day with nothing filled in is just blank, not an empty entry.
+// An answer with nothing left in it is deleted (with its people). If that leaves the day empty,
+// the day is removed too: a day with nothing filled in is just blank, not an empty entry.
 async function deleteAnswer(entryDate: string, questionKey: QuestionKey): Promise<void> {
   const { data: entry, error } = await db()
     .from("entries")
@@ -67,6 +110,8 @@ async function deleteAnswer(entryDate: string, questionKey: QuestionKey): Promis
 
   const removed = await db().from("answers").delete().eq("entry_id", entry.id).eq("question_key", questionKey);
   if (removed.error) throw new Error(`Saving ${questionKey}: ${removed.error.message}`);
+  if (questionKey === "who") await setPeopleSeen(entry.id, []);
+  if (questionKey === "highlight") await setHighlightPerson(entry.id, null);
 
   const remaining = await db()
     .from("answers")
@@ -79,4 +124,21 @@ async function deleteAnswer(entryDate: string, questionKey: QuestionKey): Promis
     const deleted = await db().from("entries").delete().eq("id", entry.id);
     if (deleted.error) throw new Error(`Saving ${entryDate}: ${deleted.error.message}`);
   }
+}
+
+// Replaces the day's "who I saw" list.
+async function setPeopleSeen(entryId: string, personIds: string[]): Promise<void> {
+  const cleared = await db().from("entry_people").delete().eq("entry_id", entryId);
+  if (cleared.error) throw new Error(`Saving who: ${cleared.error.message}`);
+  if (personIds.length === 0) return;
+
+  const inserted = await db()
+    .from("entry_people")
+    .insert(personIds.map((person_id) => ({ entry_id: entryId, person_id })));
+  if (inserted.error) throw new Error(`Saving who: ${inserted.error.message}`);
+}
+
+async function setHighlightPerson(entryId: string, personId: string | null): Promise<void> {
+  const updated = await db().from("entries").update({ highlight_person_id: personId }).eq("id", entryId);
+  if (updated.error) throw new Error(`Saving highlight: ${updated.error.message}`);
 }

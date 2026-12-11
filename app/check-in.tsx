@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { saveAnswerAction } from "./actions";
+import { addPersonAction, saveAnswerAction } from "./actions";
+import { MAX_NAME_LENGTH, type Person } from "@/lib/people";
 import {
   answerLabels,
   EMPTY_ANSWER,
@@ -24,8 +25,17 @@ const SUMMARY = QUESTIONS.length; // the card after the last question
 type SaveStatus = "idle" | "saving" | "saved" | "error";
 
 // The nightly check-in: one question per card, then a summary. Every change autosaves.
-export function CheckIn({ entryDate, initialAnswers }: { entryDate: string; initialAnswers: Answers }) {
+export function CheckIn({
+  entryDate,
+  initialAnswers,
+  initialPeople,
+}: {
+  entryDate: string;
+  initialAnswers: Answers;
+  initialPeople: Person[];
+}) {
   const [answers, setAnswers] = useState<Answers>(initialAnswers);
+  const [people, setPeople] = useState<Person[]>(initialPeople);
   const [index, setIndex] = useState(() => startingCard(initialAnswers));
   const [direction, setDirection] = useState<"forward" | "back">("forward");
   const save = useAutosave(entryDate, answers);
@@ -38,6 +48,13 @@ export function CheckIn({ entryDate, initialAnswers }: { entryDate: string; init
   function change(questionKey: QuestionKey, answer: Answer) {
     setAnswers((current) => ({ ...current, [questionKey]: answer }));
     save.changed(questionKey);
+  }
+
+  // "+ someone new": saved straight away (not debounced), so the new chip has a real id.
+  async function addPerson(name: string): Promise<Person> {
+    const person = await addPersonAction(name);
+    setPeople((list) => (list.some((p) => p.id === person.id) ? list : [...list, person]));
+    return person;
   }
 
   const current = index < SUMMARY ? (answers[QUESTIONS[index].key] ?? EMPTY_ANSWER) : undefined;
@@ -61,9 +78,15 @@ export function CheckIn({ entryDate, initialAnswers }: { entryDate: string; init
 
       <div key={index} className="card" data-direction={direction}>
         {current ? (
-          <QuestionCard index={index} answer={current} onChange={(answer) => change(QUESTIONS[index].key, answer)} />
+          <QuestionCard
+            index={index}
+            answer={current}
+            people={people}
+            onChange={(answer) => change(QUESTIONS[index].key, answer)}
+            onAddPerson={addPerson}
+          />
         ) : (
-          <SummaryCard answers={answers} onEdit={goTo} />
+          <SummaryCard answers={answers} people={people} onEdit={goTo} />
         )}
       </div>
 
@@ -84,11 +107,15 @@ export function CheckIn({ entryDate, initialAnswers }: { entryDate: string; init
 function QuestionCard({
   index,
   answer,
+  people,
   onChange,
+  onAddPerson,
 }: {
   index: number;
   answer: Answer;
+  people: Person[];
   onChange: (answer: Answer) => void;
+  onAddPerson: (name: string) => Promise<Person>;
 }) {
   const question = QUESTIONS[index];
   // The card remounts on every move, so these start from what's saved.
@@ -97,13 +124,17 @@ function QuestionCard({
 
   function tapOption(optionKey: string) {
     const selected = toggleOption(answer.selected, optionKey, question.multi);
+    const next: Answer = { ...answer, selected };
+    // "nobody really" and people clear each other.
+    if (question.key === "who" && selected.includes("nobody")) next.people = [];
+    // The highlight person only goes with "a person".
+    if (question.key === "highlight" && !selected.includes("person")) next.people = [];
     // Single choice: picking an option replaces "Other".
     if (!question.multi && selected.length > 0) {
       setOtherOpen(false);
-      onChange({ ...answer, selected, other: "" });
-    } else {
-      onChange({ ...answer, selected });
+      next.other = "";
     }
+    onChange(next);
   }
 
   function tapOther() {
@@ -113,10 +144,29 @@ function QuestionCard({
       onChange({ ...answer, other: "" });
     } else {
       setOtherOpen(true);
-      // Single choice: "Other" replaces the picked option.
-      if (!question.multi && answer.selected.length > 0) onChange({ ...answer, selected: [] });
+      // Single choice: "Other" replaces the picked option (and any highlight person).
+      if (!question.multi && answer.selected.length > 0) onChange({ ...answer, selected: [], people: [] });
     }
   }
+
+  // "who": any number of people. Highlight: one person, tap again to clear.
+  function tapPerson(personId: string) {
+    if (question.key === "who") {
+      const picked = answer.people.includes(personId)
+        ? answer.people.filter((id) => id !== personId)
+        : [...answer.people, personId];
+      onChange({ ...answer, people: picked, selected: answer.selected.filter((key) => key !== "nobody") });
+    } else {
+      onChange({ ...answer, people: answer.people[0] === personId ? [] : [personId] });
+    }
+  }
+
+  async function addAndPick(name: string) {
+    const person = await onAddPerson(name);
+    if (!answer.people.includes(person.id)) tapPerson(person.id);
+  }
+
+  const showHighlightPeople = question.key === "highlight" && answer.selected.includes("person");
 
   return (
     <section className="question">
@@ -126,6 +176,18 @@ function QuestionCard({
       <h2 className="question-prompt">{question.prompt}</h2>
       {question.multi && <p className="question-hint">pick any</p>}
       <div className="chips">
+        {question.key === "who" &&
+          people.map((person) => (
+            <button
+              key={person.id}
+              type="button"
+              className="chip"
+              aria-pressed={answer.people.includes(person.id)}
+              onClick={() => tapPerson(person.id)}
+            >
+              {person.name}
+            </button>
+          ))}
         {question.options.map((option) => (
           <button
             key={option.key}
@@ -142,7 +204,28 @@ function QuestionCard({
             Other
           </button>
         )}
+        {question.key === "who" && <AddPerson onAdd={addAndPick} />}
       </div>
+
+      {showHighlightPeople && (
+        <div className="sub-question">
+          <p className="question-hint">Who was it? (optional)</p>
+          <div className="chips">
+            {people.map((person) => (
+              <button
+                key={person.id}
+                type="button"
+                className="chip chip-small"
+                aria-pressed={answer.people.includes(person.id)}
+                onClick={() => tapPerson(person.id)}
+              >
+                {person.name}
+              </button>
+            ))}
+            <AddPerson onAdd={addAndPick} small />
+          </div>
+        </div>
+      )}
 
       {otherOpen && (
         <input
@@ -180,7 +263,72 @@ function QuestionCard({
   );
 }
 
-function SummaryCard({ answers, onEdit }: { answers: Answers; onEdit: (index: number) => void }) {
+// "+ someone new" chip: turns into a name box with an Add button.
+function AddPerson({ onAdd, small = false }: { onAdd: (name: string) => Promise<void>; small?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit() {
+    if (!name.trim() || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await onAdd(name);
+      setName("");
+      setOpen(false);
+    } catch {
+      setError("Couldn't add. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <button type="button" className={small ? "chip chip-small chip-add" : "chip chip-add"} onClick={() => setOpen(true)}>
+        + someone new
+      </button>
+    );
+  }
+  return (
+    <div className="add-person">
+      <input
+        className="input"
+        aria-label="New person's name"
+        placeholder="Name"
+        value={name}
+        maxLength={MAX_NAME_LENGTH}
+        autoFocus
+        autoCapitalize="words"
+        enterKeyHint="done"
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") submit();
+          if (e.key === "Escape") setOpen(false);
+        }}
+      />
+      <button type="button" className="add-person-button" onClick={submit} disabled={busy || !name.trim()}>
+        {busy ? "…" : "Add"}
+      </button>
+      <button type="button" className="add-person-cancel" onClick={() => setOpen(false)} aria-label="Cancel">
+        ✕
+      </button>
+      {error && <p className="error add-person-error">{error}</p>}
+    </div>
+  );
+}
+
+function SummaryCard({
+  answers,
+  people,
+  onEdit,
+}: {
+  answers: Answers;
+  people: Person[];
+  onEdit: (index: number) => void;
+}) {
   return (
     <section className="summary">
       <h2 className="question-prompt">That&apos;s today</h2>
@@ -188,7 +336,7 @@ function SummaryCard({ answers, onEdit }: { answers: Answers; onEdit: (index: nu
       <ul className="summary-list">
         {QUESTIONS.map((question, i) => {
           const answer = answers[question.key] ?? EMPTY_ANSWER;
-          const labels = answerLabels(question, answer);
+          const labels = answerLabels(question, answer, people);
           const note = answer.note.trim();
           return (
             <li key={question.key}>

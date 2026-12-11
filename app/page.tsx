@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { CheckIn } from "./check-in";
 import { logout } from "./login/actions";
 import { entryDateFor, getAppTimeZone } from "@/lib/day";
-import { getAnswers } from "@/lib/entries";
+import { getAnswers, getPeople } from "@/lib/entries";
 
 export default function Home() {
   return (
@@ -28,6 +28,8 @@ async function TodaysCheckIn() {
   await connection();
   const entryDate = entryDateFor(new Date(), getAppTimeZone());
   const answers = await getAnswers(entryDate);
+  const pickedIds = [...(answers.who?.people ?? []), ...(answers.highlight?.people ?? [])];
+  const people = await getPeople(pickedIds);
   // key: a new day starts a fresh check-in instead of reusing yesterday's state.
-  return <CheckIn key={entryDate} entryDate={entryDate} initialAnswers={answers} />;
+  return <CheckIn key={entryDate} entryDate={entryDate} initialAnswers={answers} initialPeople={people} />;
 }

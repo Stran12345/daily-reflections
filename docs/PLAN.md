@@ -48,7 +48,7 @@ Migrations live in `supabase/migrations/` as plain SQL files.
 | `entry_date` | `date` **unique** | The day this entry is about (after the 4am rule) |
 | `one_liner` | `text` null | "Anything specific?" |
 | `week_sentence` | `text` null | "This week in one sentence." Sundays only |
-| `highlight_person_id` | `uuid` null FK → `people.id` | Only when Q5 = "a person" and I picked who |
+| `highlight_person_id` | `uuid` null FK → `people.id` | Only when Q5 = "a person" and I picked who. `on delete set null` (migration 0002) |
 | `photo_path` | `text` null | Path inside the `photos` bucket |
 | `song_track_id` | `text` null | Spotify track ID |
 | `song_title` | `text` null | |
@@ -83,7 +83,7 @@ For Q3 (`who`), `selected` holds only `nobody`. The people I saw are stored in
 | Field | Type | Notes |
 |-------|------|-------|
 | `id` | `uuid` PK | |
-| `name` | `text` | |
+| `name` | `text` | 1–60 characters, spaces collapsed, as typed |
 | `name_normalized` | `text` **unique** | lowercased and trimmed, to stop duplicates |
 | `hidden` | `boolean` | `default false`. Hides someone from the chips without deleting history |
 | `created_at` | `timestamptz` | |
@@ -93,7 +93,7 @@ For Q3 (`who`), `selected` holds only `nobody`. The people I saw are stored in
 | Field | Type | Notes |
 |-------|------|-------|
 | `entry_id` | `uuid` FK → `entries.id` | `on delete cascade` |
-| `person_id` | `uuid` FK → `people.id` | |
+| `person_id` | `uuid` FK → `people.id` | `on delete restrict`; indexed for "days I saw X" |
 | | | PK `(entry_id, person_id)` |
 
 ### `learned_options` (Version 2)

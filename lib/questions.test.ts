@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { answerLabels, cleanAnswer, isAnswered, isEmptyAnswer, QUESTIONS, startingCard, toggleOption, type Answer } from "./questions";
 
-const a = (selected: string[] = [], other = "", note = ""): Answer => ({ selected, other, note });
+const a = (selected: string[] = [], other = "", note = "", people: string[] = []): Answer => ({ selected, other, note, people });
+const SAM = "11111111-1111-4111-8111-111111111111";
+const ALEX = "22222222-2222-4222-8222-222222222222";
+const PEOPLE = [{ id: SAM, name: "Sam" }, { id: ALEX, name: "Alex" }];
 
 describe("QUESTIONS", () => {
   it("has the six questions in the spec's order", () => {
@@ -74,14 +77,15 @@ describe("isAnswered / isEmptyAnswer", () => {
 
 describe("cleanAnswer", () => {
   it("accepts valid answers and turns empty text into null", () => {
-    expect(cleanAnswer("day_type", a(["fun"]))).toEqual({ questionKey: "day_type", selected: ["fun"], otherText: null, note: null });
+    expect(cleanAnswer("day_type", a(["fun"]))).toEqual({ questionKey: "day_type", selected: ["fun"], otherText: null, note: null, people: [] });
     expect(cleanAnswer("time_spent", a(["gym", "class"], "climbing", "legs day"))).toEqual({
       questionKey: "time_spent",
       selected: ["gym", "class"],
       otherText: "climbing",
       note: "legs day",
+      people: [],
     });
-    expect(cleanAnswer("energy", a([], "", "  "))).toEqual({ questionKey: "energy", selected: [], otherText: null, note: null });
+    expect(cleanAnswer("energy", a([], "", "  "))).toEqual({ questionKey: "energy", selected: [], otherText: null, note: null, people: [] });
   });
 
   it("trims text and drops duplicate options", () => {
@@ -144,5 +148,40 @@ describe("startingCard", () => {
 
   it("ignores empty answers and note-only answers", () => {
     expect(startingCard({ day_type: a(["fun"]), energy: a([], "", "tired") })).toBe(1);
+  });
+});
+
+describe("people in answers", () => {
+  const who = QUESTIONS.find((q) => q.key === "who")!;
+  const highlight = QUESTIONS.find((q) => q.key === "highlight")!;
+
+  it("picking people answers 'who'", () => {
+    expect(isAnswered(a([], "", "", [SAM]))).toBe(true);
+    expect(startingCard({ who: a([], "", "", [SAM]) })).toBe(3);
+  });
+
+  it("'who' accepts any number of people, or 'nobody', never both", () => {
+    expect(cleanAnswer("who", a([], "", "", [SAM, ALEX, SAM])).people).toEqual([SAM, ALEX]);
+    expect(cleanAnswer("who", a(["nobody"])).selected).toEqual(["nobody"]);
+    expect(() => cleanAnswer("who", a(["nobody"], "", "", [SAM]))).toThrow(/nobody/);
+  });
+
+  it("highlight: at most one person, and only with 'a person' picked", () => {
+    expect(cleanAnswer("highlight", a(["person"], "", "", [SAM])).people).toEqual([SAM]);
+    expect(cleanAnswer("highlight", a(["person"])).people).toEqual([]);
+    expect(() => cleanAnswer("highlight", a(["person"], "", "", [SAM, ALEX]))).toThrow(/one person/);
+    expect(() => cleanAnswer("highlight", a(["food"], "", "", [SAM]))).toThrow(/a person/);
+  });
+
+  it("other questions take no people, and ids must look like ids", () => {
+    expect(() => cleanAnswer("day_type", a(["fun"], "", "", [SAM]))).toThrow(/no people/);
+    expect(() => cleanAnswer("who", a([], "", "", ["sam"]))).toThrow(/malformed/);
+  });
+
+  it("labels: names for 'who', 'a person (Sam)' for the highlight", () => {
+    expect(answerLabels(who, a([], "", "", [ALEX, SAM]), PEOPLE)).toEqual(["Alex", "Sam"]);
+    expect(answerLabels(who, a(["nobody"]), PEOPLE)).toEqual(["nobody really"]);
+    expect(answerLabels(highlight, a(["person"], "", "", [SAM]), PEOPLE)).toEqual(["a person (Sam)"]);
+    expect(answerLabels(highlight, a(["person"]), PEOPLE)).toEqual(["a person"]);
   });
 });
