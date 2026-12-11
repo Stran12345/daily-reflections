@@ -175,7 +175,7 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
   **Test it:** tap some answers, close the app, reopen it: the answers are
   still there. Check the rows in Supabase. Only one `entries` row per day.
 
-- [ ] **9. "Other" and "add a note".** "Other" chip (Q1, Q2, Q5) opens a text
+- [x] **9. "Other" and "add a note".** "Other" chip (Q1, Q2, Q5) opens a text
   field; "add a note" link (all six, shown once the card is answered) opens a
   text box. Both autosave. Single-choice answers no longer move on by
   themselves.
