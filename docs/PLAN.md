@@ -191,7 +191,7 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
   "sam " don't create two people; picking Sam as the highlight saves and
   reloads; switching Q5 away from "a person" clears it.
 
-- [ ] **11. Sunday sentence and one-liner.** Two cards after the six
+- [x] **11. Sunday sentence and one-liner.** Two cards after the six
   questions: "This week in one sentence." only on Sundays, then "Anything
   specific?", an open line with a fixed placeholder (decided: no adaptive
   placeholder, since each card already has its own note). Both autosave and
