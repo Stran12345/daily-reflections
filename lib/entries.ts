@@ -2,23 +2,28 @@
 import "server-only";
 import { db } from "./db";
 import { cleanName, type Person } from "./people";
-import type { Answers, QuestionKey } from "./questions";
+import { EMPTY_LINES, type Answers, type LineKey, type Lines, type QuestionKey } from "./questions";
 
 type AnswerRow = { question_key: QuestionKey; selected: string[]; other_text: string | null; note: string | null };
 type EntryRow = {
+  one_liner: string | null;
+  week_sentence: string | null;
   highlight_person_id: string | null;
   answers: AnswerRow[];
   entry_people: { person_id: string }[];
 };
 
-export async function getAnswers(entryDate: string): Promise<Answers> {
+// A day's tap answers and free-text lines. A day with no entry is blank: no answers, empty lines.
+export async function getEntry(entryDate: string): Promise<{ answers: Answers; lines: Lines }> {
   const { data, error } = await db()
     .from("entries")
-    .select("highlight_person_id, answers(question_key, selected, other_text, note), entry_people(person_id)")
+    .select(
+      "one_liner, week_sentence, highlight_person_id, answers(question_key, selected, other_text, note), entry_people(person_id)",
+    )
     .eq("entry_date", entryDate)
     .maybeSingle<EntryRow>();
   if (error) throw new Error(`Loading ${entryDate}: ${error.message}`);
-  if (!data) return {};
+  if (!data) return { answers: {}, lines: EMPTY_LINES };
 
   const answers: Answers = {};
   for (const row of data.answers) {
@@ -27,7 +32,7 @@ export async function getAnswers(entryDate: string): Promise<Answers> {
     if (row.question_key === "highlight" && data.highlight_person_id) people = [data.highlight_person_id];
     answers[row.question_key] = { selected: row.selected, other: row.other_text ?? "", note: row.note ?? "", people };
   }
-  return answers;
+  return { answers, lines: { one_liner: data.one_liner ?? "", week_sentence: data.week_sentence ?? "" } };
 }
 
 // Everyone I've named, most-seen first (then A–Z), so the usual people are the first chips.
@@ -97,14 +102,22 @@ export async function saveAnswer(
   if (questionKey === "highlight") await setHighlightPerson(entryId, answer.people[0] ?? null);
 }
 
-// An answer with nothing left in it is deleted (with its people). If that leaves the day empty,
-// the day is removed too: a day with nothing filled in is just blank, not an empty entry.
+// Saves "Anything specific?" or the week sentence (already checked by cleanLine) on the day's
+// entry, creating the entry if needed. Clearing the text may leave the day empty, so it's removed.
+export async function saveLine(entryDate: string, key: LineKey, text: string | null): Promise<void> {
+  if (text) {
+    const saved = await db().from("entries").upsert({ entry_date: entryDate, [key]: text }, { onConflict: "entry_date" });
+    if (saved.error) throw new Error(`Saving ${key}: ${saved.error.message}`);
+    return;
+  }
+  const cleared = await db().from("entries").update({ [key]: null }).eq("entry_date", entryDate).select("id");
+  if (cleared.error) throw new Error(`Saving ${key}: ${cleared.error.message}`);
+  if (cleared.data[0]) await removeEntryIfEmpty(cleared.data[0].id);
+}
+
+// An answer with nothing left in it is deleted (with its people).
 async function deleteAnswer(entryDate: string, questionKey: QuestionKey): Promise<void> {
-  const { data: entry, error } = await db()
-    .from("entries")
-    .select("id, one_liner, week_sentence, photo_path, song_track_id")
-    .eq("entry_date", entryDate)
-    .maybeSingle();
+  const { data: entry, error } = await db().from("entries").select("id").eq("entry_date", entryDate).maybeSingle();
   if (error) throw new Error(`Saving ${entryDate}: ${error.message}`);
   if (!entry) return;
 
@@ -112,17 +125,28 @@ async function deleteAnswer(entryDate: string, questionKey: QuestionKey): Promis
   if (removed.error) throw new Error(`Saving ${questionKey}: ${removed.error.message}`);
   if (questionKey === "who") await setPeopleSeen(entry.id, []);
   if (questionKey === "highlight") await setHighlightPerson(entry.id, null);
+  await removeEntryIfEmpty(entry.id);
+}
+
+// A day with nothing filled in is just blank, not an empty entry: remove it.
+async function removeEntryIfEmpty(entryId: string): Promise<void> {
+  const { data: entry, error } = await db()
+    .from("entries")
+    .select("one_liner, week_sentence, photo_path, song_track_id")
+    .eq("id", entryId)
+    .single();
+  if (error) throw new Error(`Checking entry: ${error.message}`);
 
   const remaining = await db()
     .from("answers")
     .select("*", { count: "exact", head: true })
-    .eq("entry_id", entry.id);
-  if (remaining.error) throw new Error(`Saving ${entryDate}: ${remaining.error.message}`);
+    .eq("entry_id", entryId);
+  if (remaining.error) throw new Error(`Checking entry: ${remaining.error.message}`);
 
   const hasOtherContent = entry.one_liner || entry.week_sentence || entry.photo_path || entry.song_track_id;
   if (remaining.count === 0 && !hasOtherContent) {
-    const deleted = await db().from("entries").delete().eq("id", entry.id);
-    if (deleted.error) throw new Error(`Saving ${entryDate}: ${deleted.error.message}`);
+    const deleted = await db().from("entries").delete().eq("id", entryId);
+    if (deleted.error) throw new Error(`Removing empty entry: ${deleted.error.message}`);
   }
 }
 

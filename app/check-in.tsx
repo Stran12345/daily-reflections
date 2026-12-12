@@ -1,13 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { addPersonAction, saveAnswerAction } from "./actions";
+import { addPersonAction, saveAnswerAction, saveLineAction } from "./actions";
 import { MAX_NAME_LENGTH, type Person } from "@/lib/people";
 import {
   answerLabels,
+  checkInCards,
   EMPTY_ANSWER,
   isAnswered,
   isEmptyAnswer,
+  isLineKey,
+  LINES,
+  MAX_LINE_LENGTH,
   MAX_NOTE_LENGTH,
   MAX_OTHER_LENGTH,
   QUESTIONS,
@@ -15,30 +19,39 @@ import {
   toggleOption,
   type Answer,
   type Answers,
+  type Card,
+  type LineKey,
+  type Lines,
   type QuestionKey,
 } from "@/lib/questions";
 
 // Save this long after the last change, so quick re-taps and typing become one save.
 const SAVE_DELAY_MS = 500;
-const SUMMARY = QUESTIONS.length; // the card after the last question
 
 type SaveStatus = "idle" | "saving" | "saved" | "error";
 
-// The nightly check-in: one question per card, then a summary. Every change autosaves.
+// The nightly check-in: one question per card, then the free-text lines, then a summary.
+// Every change autosaves.
 export function CheckIn({
   entryDate,
+  sunday,
   initialAnswers,
+  initialLines,
   initialPeople,
 }: {
   entryDate: string;
+  sunday: boolean;
   initialAnswers: Answers;
+  initialLines: Lines;
   initialPeople: Person[];
 }) {
+  const cards = checkInCards(sunday);
   const [answers, setAnswers] = useState<Answers>(initialAnswers);
+  const [lines, setLines] = useState<Lines>(initialLines);
   const [people, setPeople] = useState<Person[]>(initialPeople);
-  const [index, setIndex] = useState(() => startingCard(initialAnswers));
+  const [index, setIndex] = useState(() => startingCard(cards, initialAnswers, initialLines));
   const [direction, setDirection] = useState<"forward" | "back">("forward");
-  const save = useAutosave(entryDate, answers);
+  const save = useAutosave(entryDate, answers, lines);
 
   function goTo(next: number) {
     setDirection(next < index ? "back" : "forward");
@@ -50,6 +63,11 @@ export function CheckIn({
     save.changed(questionKey);
   }
 
+  function changeLine(key: LineKey, text: string) {
+    setLines((current) => ({ ...current, [key]: text }));
+    save.changed(key);
+  }
+
   // "+ someone new": saved straight away (not debounced), so the new chip has a real id.
   async function addPerson(name: string): Promise<Person> {
     const person = await addPersonAction(name);
@@ -57,19 +75,21 @@ export function CheckIn({
     return person;
   }
 
-  const current = index < SUMMARY ? (answers[QUESTIONS[index].key] ?? EMPTY_ANSWER) : undefined;
+  const card: Card | undefined = cards[index]; // undefined: the summary
+  const isFilled = (c: Card) => (isLineKey(c) ? lines[c].trim() !== "" : isAnswered(answers[c]));
+  const isEmpty = !card || (isLineKey(card) ? lines[card].trim() === "" : isEmptyAnswer(answers[card] ?? EMPTY_ANSWER));
 
   return (
     <div className="stepper">
       <SaveIndicator status={save.status} onRetry={save.retry} />
       <nav className="progress" aria-label="Questions">
-        {QUESTIONS.map((question, i) => (
+        {cards.map((c, i) => (
           <button
-            key={question.key}
+            key={c}
             type="button"
             className="progress-dot"
-            data-state={i === index ? "current" : isAnswered(answers[question.key]) ? "answered" : "empty"}
-            aria-label={`Question ${i + 1}: ${question.prompt}`}
+            data-state={i === index ? "current" : isFilled(c) ? "answered" : "empty"}
+            aria-label={`Card ${i + 1}: ${promptFor(c)}`}
             aria-current={i === index ? "step" : undefined}
             onClick={() => goTo(i)}
           />
@@ -77,16 +97,24 @@ export function CheckIn({
       </nav>
 
       <div key={index} className="card" data-direction={direction}>
-        {current ? (
-          <QuestionCard
-            index={index}
-            answer={current}
-            people={people}
-            onChange={(answer) => change(QUESTIONS[index].key, answer)}
-            onAddPerson={addPerson}
+        {!card ? (
+          <SummaryCard cards={cards} answers={answers} lines={lines} people={people} onEdit={goTo} />
+        ) : isLineKey(card) ? (
+          <LineCard
+            lineKey={card}
+            count={`${index + 1} of ${cards.length}`}
+            text={lines[card]}
+            onChange={(text) => changeLine(card, text)}
           />
         ) : (
-          <SummaryCard answers={answers} people={people} onEdit={goTo} />
+          <QuestionCard
+            questionKey={card}
+            count={`${index + 1} of ${cards.length}`}
+            answer={answers[card] ?? EMPTY_ANSWER}
+            people={people}
+            onChange={(answer) => change(card, answer)}
+            onAddPerson={addPerson}
+          />
         )}
       </div>
 
@@ -94,9 +122,9 @@ export function CheckIn({
         <button type="button" className="nav-button" onClick={() => goTo(index - 1)} disabled={index === 0}>
           Back
         </button>
-        {current && (
+        {card && (
           <button type="button" className="nav-button nav-button-primary" onClick={() => goTo(index + 1)}>
-            {isEmptyAnswer(current) ? "Skip" : "Next"}
+            {isEmpty ? "Skip" : "Next"}
           </button>
         )}
       </div>
@@ -104,20 +132,26 @@ export function CheckIn({
   );
 }
 
+function promptFor(card: Card): string {
+  return isLineKey(card) ? LINES[card].prompt : QUESTIONS.find((q) => q.key === card)!.prompt;
+}
+
 function QuestionCard({
-  index,
+  questionKey,
+  count,
   answer,
   people,
   onChange,
   onAddPerson,
 }: {
-  index: number;
+  questionKey: QuestionKey;
+  count: string;
   answer: Answer;
   people: Person[];
   onChange: (answer: Answer) => void;
   onAddPerson: (name: string) => Promise<Person>;
 }) {
-  const question = QUESTIONS[index];
+  const question = QUESTIONS.find((q) => q.key === questionKey)!;
   // The card remounts on every move, so these start from what's saved.
   const [otherOpen, setOtherOpen] = useState(answer.other !== "");
   const [noteOpen, setNoteOpen] = useState(answer.note !== "");
@@ -170,9 +204,7 @@ function QuestionCard({
 
   return (
     <section className="question">
-      <p className="card-count">
-        {index + 1} of {QUESTIONS.length}
-      </p>
+      <p className="card-count">{count}</p>
       <h2 className="question-prompt">{question.prompt}</h2>
       {question.multi && <p className="question-hint">pick any</p>}
       <div className="chips">
@@ -263,6 +295,44 @@ function QuestionCard({
   );
 }
 
+// "Anything specific?" and the Sunday week sentence: one open line of text, nothing required.
+function LineCard({
+  lineKey,
+  count,
+  text,
+  onChange,
+}: {
+  lineKey: LineKey;
+  count: string;
+  text: string;
+  onChange: (text: string) => void;
+}) {
+  const { prompt, placeholder } = LINES[lineKey];
+  return (
+    <section className="question">
+      <p className="card-count">{count}</p>
+      <h2 className="question-prompt">{prompt}</h2>
+      <textarea
+        className="input textarea"
+        aria-label={prompt}
+        placeholder={placeholder}
+        value={text}
+        maxLength={MAX_LINE_LENGTH}
+        rows={3}
+        enterKeyHint="done"
+        onChange={(e) => onChange(e.target.value.replace(/[\r\n]+/g, " "))}
+        onKeyDown={(e) => {
+          // One line: Enter closes the keyboard instead of adding a new line.
+          if (e.key === "Enter") {
+            e.preventDefault();
+            e.currentTarget.blur();
+          }
+        }}
+      />
+    </section>
+  );
+}
+
 // "+ someone new" chip: turns into a name box with an Add button.
 function AddPerson({ onAdd, small = false }: { onAdd: (name: string) => Promise<void>; small?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -321,11 +391,15 @@ function AddPerson({ onAdd, small = false }: { onAdd: (name: string) => Promise<
 }
 
 function SummaryCard({
+  cards,
   answers,
+  lines,
   people,
   onEdit,
 }: {
+  cards: Card[];
   answers: Answers;
+  lines: Lines;
   people: Person[];
   onEdit: (index: number) => void;
 }) {
@@ -334,17 +408,22 @@ function SummaryCard({
       <h2 className="question-prompt">That&apos;s today</h2>
       <p className="question-hint">Tap anything to change it.</p>
       <ul className="summary-list">
-        {QUESTIONS.map((question, i) => {
-          const answer = answers[question.key] ?? EMPTY_ANSWER;
-          const labels = answerLabels(question, answer, people);
-          const note = answer.note.trim();
+        {cards.map((card, i) => {
+          let shown: string;
+          let note = "";
+          if (isLineKey(card)) {
+            shown = lines[card].trim();
+          } else {
+            const question = QUESTIONS.find((q) => q.key === card)!;
+            const answer = answers[card] ?? EMPTY_ANSWER;
+            shown = answerLabels(question, answer, people).join(", ");
+            note = answer.note.trim();
+          }
           return (
-            <li key={question.key}>
+            <li key={card}>
               <button type="button" className="summary-row" onClick={() => onEdit(i)}>
-                <span className="summary-prompt">{question.prompt}</span>
-                <span className={labels.length ? "summary-answer" : "summary-answer summary-empty"}>
-                  {labels.length ? labels.join(", ") : "skipped"}
-                </span>
+                <span className="summary-prompt">{promptFor(card)}</span>
+                <span className={shown ? "summary-answer" : "summary-answer summary-empty"}>{shown || "skipped"}</span>
                 {note && <span className="summary-note">{note}</span>}
               </button>
             </li>
@@ -355,18 +434,18 @@ function SummaryCard({
   );
 }
 
-// Saves changed questions SAVE_DELAY_MS after the last tap, one save at a time and in order.
-// Unsaved changes are sent straight away when the app is closed or switched away from.
-function useAutosave(entryDate: string, answers: Answers) {
+// Saves changed cards SAVE_DELAY_MS after the last tap or keystroke, one save at a time and in
+// order. Unsaved changes are sent straight away when the app is closed or switched away from.
+function useAutosave(entryDate: string, answers: Answers, lines: Lines) {
   const [status, setStatus] = useState<SaveStatus>("idle");
-  const latest = useRef(answers);
-  const dirty = useRef(new Set<QuestionKey>());
+  const latest = useRef({ answers, lines });
+  const dirty = useRef(new Set<Card>());
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const queue = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
-    latest.current = answers;
-  }, [answers]);
+    latest.current = { answers, lines };
+  }, [answers, lines]);
 
   function flush() {
     clearTimeout(timer.current);
@@ -378,7 +457,8 @@ function useAutosave(entryDate: string, answers: Answers) {
     queue.current = queue.current.then(async () => {
       try {
         for (const key of keys) {
-          await saveAnswerAction(entryDate, key, latest.current[key] ?? EMPTY_ANSWER);
+          if (isLineKey(key)) await saveLineAction(entryDate, key, latest.current.lines[key]);
+          else await saveAnswerAction(entryDate, key, latest.current.answers[key] ?? EMPTY_ANSWER);
         }
         if (dirty.current.size === 0) setStatus("saved");
       } catch {
@@ -403,7 +483,7 @@ function useAutosave(entryDate: string, answers: Answers) {
 
   return {
     status,
-    changed(key: QuestionKey) {
+    changed(key: Card) {
       dirty.current.add(key);
       clearTimeout(timer.current);
       timer.current = setTimeout(flush, SAVE_DELAY_MS);

@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { answerLabels, cleanAnswer, isAnswered, isEmptyAnswer, QUESTIONS, startingCard, toggleOption, type Answer } from "./questions";
+import {
+  answerLabels,
+  checkInCards,
+  cleanAnswer,
+  cleanLine,
+  isAnswered,
+  isEmptyAnswer,
+  MAX_LINE_LENGTH,
+  QUESTIONS,
+  startingCard,
+  toggleOption,
+  type Answer,
+} from "./questions";
 
 const a = (selected: string[] = [], other = "", note = "", people: string[] = []): Answer => ({ selected, other, note, people });
 const SAM = "11111111-1111-4111-8111-111111111111";
@@ -125,29 +137,72 @@ describe("cleanAnswer", () => {
   });
 });
 
+describe("checkInCards", () => {
+  it("is the six questions, then 'Anything specific?'", () => {
+    expect(checkInCards(false)).toEqual(["day_type", "time_spent", "who", "energy", "highlight", "tomorrow", "one_liner"]);
+  });
+
+  it("adds the week sentence before 'Anything specific?' on Sundays", () => {
+    expect(checkInCards(true).slice(-2)).toEqual(["week_sentence", "one_liner"]);
+    expect(checkInCards(true)).toHaveLength(8);
+  });
+});
+
+describe("cleanLine", () => {
+  it("trims, and empty text becomes null", () => {
+    expect(cleanLine("one_liner", "  got ramen  ")).toEqual({ key: "one_liner", text: "got ramen" });
+    expect(cleanLine("one_liner", "   ")).toEqual({ key: "one_liner", text: null });
+  });
+
+  it("keeps it to one line", () => {
+    expect(cleanLine("week_sentence", "busy week\n\n but good").text).toBe("busy week but good");
+  });
+
+  it("rejects unknown keys, non-text and text that's too long", () => {
+    expect(() => cleanLine("mood", "x")).toThrow();
+    expect(() => cleanLine("one_liner", 5)).toThrow();
+    expect(() => cleanLine("one_liner", "x".repeat(MAX_LINE_LENGTH + 1))).toThrow();
+    expect(cleanLine("one_liner", "x".repeat(MAX_LINE_LENGTH)).text).toHaveLength(MAX_LINE_LENGTH);
+  });
+});
+
 describe("startingCard", () => {
+  const weekday = checkInCards(false);
+  const sunday = checkInCards(true);
+  const lines = (one_liner = "", week_sentence = "") => ({ one_liner, week_sentence });
+
   it("starts at the first card on a fresh day", () => {
-    expect(startingCard({})).toBe(0);
+    expect(startingCard(weekday, {}, lines())).toBe(0);
   });
 
   it("resumes after the last answered question", () => {
-    expect(startingCard({ day_type: a(["fun"]), time_spent: a(["gym"]) })).toBe(2);
+    expect(startingCard(weekday, { day_type: a(["fun"]), time_spent: a(["gym"]) }, lines())).toBe(2);
   });
 
   it("counts 'Other' text as answered", () => {
-    expect(startingCard({ day_type: a([], "beach day") })).toBe(1);
+    expect(startingCard(weekday, { day_type: a([], "beach day") }, lines())).toBe(1);
   });
 
   it("skipped questions earlier on don't pull it back", () => {
-    expect(startingCard({ day_type: a(["fun"]), energy: a(["low"]) })).toBe(4);
+    expect(startingCard(weekday, { day_type: a(["fun"]), energy: a(["low"]) }, lines())).toBe(4);
   });
 
-  it("opens the summary once the last question is answered", () => {
-    expect(startingCard({ tomorrow: a(["neutral"]) })).toBe(QUESTIONS.length);
+  it("goes to 'Anything specific?' once the last question is answered", () => {
+    expect(startingCard(weekday, { tomorrow: a(["neutral"]) }, lines())).toBe(QUESTIONS.length);
+    expect(sunday[startingCard(sunday, { tomorrow: a(["neutral"]) }, lines())]).toBe("week_sentence");
+  });
+
+  it("opens the summary once 'Anything specific?' is filled in", () => {
+    expect(startingCard(weekday, {}, lines("ramen"))).toBe(weekday.length);
+    expect(startingCard(sunday, {}, lines("ramen"))).toBe(sunday.length);
+  });
+
+  it("the week sentence counts as filled in on Sundays", () => {
+    expect(sunday[startingCard(sunday, {}, lines("", "good week"))]).toBe("one_liner");
   });
 
   it("ignores empty answers and note-only answers", () => {
-    expect(startingCard({ day_type: a(["fun"]), energy: a([], "", "tired") })).toBe(1);
+    expect(startingCard(weekday, { day_type: a(["fun"]), energy: a([], "", "tired") }, lines())).toBe(1);
   });
 });
 
@@ -157,7 +212,7 @@ describe("people in answers", () => {
 
   it("picking people answers 'who'", () => {
     expect(isAnswered(a([], "", "", [SAM]))).toBe(true);
-    expect(startingCard({ who: a([], "", "", [SAM]) })).toBe(3);
+    expect(startingCard(checkInCards(false), { who: a([], "", "", [SAM]) }, { one_liner: "", week_sentence: "" })).toBe(3);
   });
 
   it("'who' accepts any number of people, or 'nobody', never both", () => {

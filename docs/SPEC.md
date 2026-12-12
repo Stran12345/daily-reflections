@@ -70,10 +70,8 @@ Each question has:
   Spotify) and pick it. There's no automatic suggestion.
 - **Photo:** one, optional.
 - **Sundays only:** an extra free-text prompt, "This week in one sentence."
-- **"Anything specific?"** An optional one-line text field at the end. Its
-  placeholder adapts to my taps, for example:
-  - picked "friends" → "who / where?"
-  - picked "stressful" → "what was it?"
+- **"Anything specific?"** An optional, open-ended one-line text field at the
+  end. It isn't tied to any question (each card already has its own note).
 - **Automatic:** the date and the day's weather are added without me doing
   anything.
 

@@ -16,7 +16,7 @@ this section and the schema below.
 | Topic | Decision |
 |-------|----------|
 | **Which day an entry belongs to** | Days are counted in my timezone (`APP_TIMEZONE`, e.g. `America/New_York`). Anything before **4:00am** counts as the previous day, so a 12:30am check-in still lands on "today". |
-| **Check-in flow** | One card per question, with a 6-segment progress bar (tap to jump). Picking an answer only highlights it; nothing moves on by itself. Back / Next (Skip when the card is empty) at the bottom. "Other" (Q1, Q2, Q5) opens a text box; on single-choice questions it replaces the picked option and vice versa. "+ add a note" appears once a card is answered (an option or "Other" text). After the last question, a summary card lists every answer and note; tap a row to edit. Later parts of the check-in (one-liner, photo, song) become further cards. |
+| **Check-in flow** | One card per question, with a progress bar of one segment per card (tap to jump). Picking an answer only highlights it; nothing moves on by itself. Back / Next (Skip when the card is empty) at the bottom. "Other" (Q1, Q2, Q5) opens a text box; on single-choice questions it replaces the picked option and vice versa. "+ add a note" appears once a card is answered (an option or "Other" text). After the last question, a summary card lists every answer and note; tap a row to edit. After the six questions: "This week in one sentence." (Sundays only, by the 4am rule), then "Anything specific?": each a card with one open line of text and a fixed placeholder (not tied to the answers; per-card notes already cover that). Both show on the summary. Later parts (photo, song) become further cards. |
 | **Saving** | Autosave each change (~500ms after the last tap), one save at a time, and immediately when the app is hidden. No submit button. A quiet "Saving… / Saved" line, or "Couldn't save. Tap to retry." Reopening the check-in the same day edits the same entry, opening on the card after the last answered question (or the summary). |
 | **When an entry exists** | A row is created on the first saved answer. Date and weather alone never create an entry. Clearing everything again deletes the row, so an emptied day is just blank. |
 | **Question definitions** | The six questions and their built-in options live in code (`lib/questions.ts`), not in the database. Answers store stable option keys (e.g. `coding_project`), not display labels. |
@@ -191,11 +191,14 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
   "sam " don't create two people; picking Sam as the highlight saves and
   reloads; switching Q5 away from "a person" clears it.
 
-- [ ] **11. Sunday sentence and one-liner.** "This week in one sentence" only
-  on Sundays. "Anything specific?" with an adaptive placeholder: a small pure
-  function `placeholderFor(answers)` with a fixed priority order, unit-tested.
-  **Test it:** placeholder changes as I tap; the Sunday field appears only on
-  Sunday (fake the date to check); `npm test` passes.
+- [ ] **11. Sunday sentence and one-liner.** Two cards after the six
+  questions: "This week in one sentence." only on Sundays, then "Anything
+  specific?", an open line with a fixed placeholder (decided: no adaptive
+  placeholder, since each card already has its own note). Both autosave and
+  show on the summary. Pure, unit-tested `checkInCards(sunday)`, `cleanLine`
+  and `startingCard`. **Test it:** "Anything specific?" appears after Q6 and
+  on the summary, and reopening keeps it; the week card appears only on a
+  Sunday; `npm test` passes.
 
 - [ ] **12. Weather.** On entry creation, fetch the day's weather from
   Open-Meteo for the home location and store it. Shown as a small line at the

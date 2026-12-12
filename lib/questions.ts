@@ -176,12 +176,44 @@ export function cleanAnswer(
   return { questionKey: question.key, selected, otherText, note, people };
 }
 
-// Which card to open on: the one after the last answered question, or the summary
-// (index QUESTIONS.length) if the last question is answered. Fresh day: the first card.
-export function startingCard(answers: Answers): number {
-  let lastAnswered = -1;
-  QUESTIONS.forEach((question, i) => {
-    if (isAnswered(answers[question.key])) lastAnswered = i;
+// Free-text lines after the tap questions, saved on the day's entry.
+export type LineKey = "week_sentence" | "one_liner";
+export type Lines = Record<LineKey, string>;
+export const EMPTY_LINES: Lines = { week_sentence: "", one_liner: "" };
+export const MAX_LINE_LENGTH = 300;
+export const LINES: Record<LineKey, { prompt: string; placeholder: string }> = {
+  week_sentence: { prompt: "This week in one sentence.", placeholder: "Sum up the week" },
+  one_liner: { prompt: "Anything specific?", placeholder: "Anything at all" },
+};
+
+// The check-in's cards in order: the six questions, the week sentence (Sundays only), then
+// "Anything specific?". The summary comes after the last card.
+export type Card = QuestionKey | LineKey;
+export function checkInCards(sunday: boolean): Card[] {
+  return [...QUESTIONS.map((q) => q.key), ...(sunday ? (["week_sentence"] as const) : []), "one_liner"];
+}
+
+export function isLineKey(card: Card): card is LineKey {
+  return card === "week_sentence" || card === "one_liner";
+}
+
+// Checks a line sent from the browser. It's one line: newlines become spaces, the text is
+// trimmed, and empty text becomes null for the database.
+export function cleanLine(key: string, raw: unknown): { key: LineKey; text: string | null } {
+  if (key !== "week_sentence" && key !== "one_liner") throw new Error(`Unknown line: ${key}`);
+  if (typeof raw !== "string") throw new Error(`${key} is malformed.`);
+  const text = raw.replace(/\s*[\r\n]+\s*/g, " ").trim() || null;
+  if (text && text.length > MAX_LINE_LENGTH) throw new Error(`${key} is too long.`);
+  return { key, text };
+}
+
+// Which card to open on: the one after the last filled-in card, or the summary
+// (index cards.length) if the last card is filled in. Fresh day: the first card.
+export function startingCard(cards: Card[], answers: Answers, lines: Lines): number {
+  let lastFilled = -1;
+  cards.forEach((card, i) => {
+    const filled = isLineKey(card) ? lines[card].trim() !== "" : isAnswered(answers[card]);
+    if (filled) lastFilled = i;
   });
-  return lastAnswered + 1;
+  return lastFilled + 1;
 }
