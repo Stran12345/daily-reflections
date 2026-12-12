@@ -18,7 +18,7 @@ this section and the schema below.
 | **Which day an entry belongs to** | Days are counted in my timezone (`APP_TIMEZONE`, e.g. `America/New_York`). Anything before **4:00am** counts as the previous day, so a 12:30am check-in still lands on "today". |
 | **Check-in flow** | One card per question, with a progress bar of one segment per card (tap to jump). Picking an answer only highlights it; nothing moves on by itself. Back / Next (Skip when the card is empty) at the bottom. "Other" (Q1, Q2, Q5) opens a text box; on single-choice questions it replaces the picked option and vice versa. "+ add a note" appears once a card is answered (an option or "Other" text). After the last question, a summary card lists every answer and note; tap a row to edit. After the six questions: "This week in one sentence." (Sundays only, by the 4am rule), then "Anything specific?": each a card with one open line of text and a fixed placeholder (not tied to the answers; per-card notes already cover that). Both show on the summary. Later parts (photo, song) become further cards. |
 | **Saving** | Autosave each change (~500ms after the last tap), one save at a time, and immediately when the app is hidden. No submit button. A quiet "Saving… / Saved" line, or "Couldn't save. Tap to retry." Reopening the check-in the same day edits the same entry, opening on the card after the last answered question (or the summary). |
-| **When an entry exists** | A row is created on the first saved answer. Date and weather alone never create an entry. Clearing everything again deletes the row, so an emptied day is just blank. |
+| **When an entry exists** | A row is created on the first saved answer. Clearing everything again deletes the row, so an emptied day is just blank. |
 | **Question definitions** | The six questions and their built-in options live in code (`lib/questions.ts`), not in the database. Answers store stable option keys (e.g. `coding_project`), not display labels. |
 | **No mood rating** | Dropped: it overlapped with Q1 (overall day) and Q4 (energy). "How my days felt over time" in Wrapped is built from those two instead. |
 | **"Other"** | Only on Q1, Q2 and Q5. Q4 (Energy) and Q6 (Tomorrow) have none, and Q3 uses "+ someone new" instead. All six get "add a note". |
@@ -26,7 +26,6 @@ this section and the schema below.
 | **Highlight person (Q5)** | Tapping "a person" reveals my people chips; picking one is optional (stored as `entries.highlight_person_id`). |
 | **Tags** | A tag is any selected option on Q1, Q2, Q4, Q5, Q6 and any person from Q3. Free "Other" text is not a tag until it becomes a learned option (V2). |
 | **Song of the day** | No automatic suggestion and no Spotify login. I search and pick. Search runs through a server route that calls Spotify's search API with an app-only token (Client Credentials flow: just a client ID and secret). |
-| **Weather** | Open-Meteo (free, no API key), for a fixed home location (`HOME_LAT`, `HOME_LON`). Fetched server-side when the entry is first created; stores a short daily summary. |
 | **Login** | One password stored as a scrypt hash in an env var (`APP_PASSWORD_HASH`). Logging in sets a one-year httpOnly cookie signed with `SESSION_SECRET` (no session table). `proxy.ts` (Next.js 16's renamed middleware) protects every route except `/login` and the icons/manifest. Server actions that touch data must also check the cookie themselves, not rely on the proxy alone. |
 | **Database access** | All reads and writes go through server code (Server Actions / Route Handlers) using the Supabase secret key (`SUPABASE_SECRET_KEY`, the service role), which never reaches the browser. RLS is enabled on every table with no policies, so the publishable (public) key can't read or write anything. |
 | **Photos** | Private Supabase Storage bucket `photos`. Resized in the browser to ~1600px JPEG before upload. Shown through short-lived signed URLs. |
@@ -54,10 +53,6 @@ Migrations live in `supabase/migrations/` as plain SQL files.
 | `song_title` | `text` null | |
 | `song_artist` | `text` null | |
 | `song_image_url` | `text` null | Album art |
-| `weather_code` | `smallint` null | WMO code from Open-Meteo |
-| `weather_label` | `text` null | e.g. "Light rain" |
-| `temp_max_c` | `numeric(4,1)` null | |
-| `temp_min_c` | `numeric(4,1)` null | |
 | `filled_late` | `boolean` | `default false`. `true` when filled in through the morning catch-up (V2). Never shown as a negative |
 | `created_at` | `timestamptz` | `default now()` |
 | `updated_at` | `timestamptz` | `default now()`, set on update |
@@ -200,11 +195,8 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
   on the summary, and reopening keeps it; the week card appears only on a
   Sunday; `npm test` passes.
 
-- [ ] **12. Weather.** On entry creation, fetch the day's weather from
-  Open-Meteo for the home location and store it. Shown as a small line at the
-  top with the date. A failed fetch never blocks saving.
-  **Test it:** a new entry has weather filled in; with the network call
-  forced to fail, the entry still saves.
+- **12. Weather: dropped** (decided 2026-12-12). Nothing in the plan would
+  use it. Migration `0003_drop_weather.sql` removes the unused columns.
 
 - [ ] **13. Photo.** Private `photos` bucket. Pick or take one photo, resize in
   the browser, upload, store `photo_path`. Show a thumbnail via signed URL;
