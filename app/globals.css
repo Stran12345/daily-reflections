@@ -458,3 +458,55 @@ a {
   flex-basis: 100%;
   text-align: left;
 }
+
+/* The day's photo */
+.photo-add {
+  min-height: 160px;
+  margin-top: 8px;
+  font: inherit;
+  font-size: 18px;
+  color: var(--muted);
+  background: var(--background);
+  border: 1px dashed var(--muted);
+  border-radius: 16px;
+  touch-action: manipulation;
+}
+
+.photo-frame {
+  position: relative;
+  margin-top: 8px;
+}
+
+.photo {
+  display: block;
+  width: 100%;
+  max-height: 50vh;
+  object-fit: contain;
+  border-radius: 16px;
+  background: var(--background);
+}
+
+.photo-frame[data-busy] .photo {
+  opacity: 0.4;
+}
+
+.photo-busy {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-weight: 600;
+}
+
+.photo-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.summary-photo {
+  width: 72px;
+  height: 72px;
+  margin-top: 4px;
+  object-fit: cover;
+  border-radius: 10px;
+}

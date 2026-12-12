@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { addPersonAction, saveAnswerAction, saveLineAction } from "./actions";
+import { addPersonAction, removePhotoAction, saveAnswerAction, saveLineAction, savePhotoAction } from "./actions";
 import { MAX_NAME_LENGTH, type Person } from "@/lib/people";
+import { fitWithin, MAX_PHOTO_SIDE } from "@/lib/photos";
 import {
   answerLabels,
   checkInCards,
   EMPTY_ANSWER,
   isAnswered,
+  isCardFilled,
   isEmptyAnswer,
   isLineKey,
   LINES,
@@ -29,27 +31,33 @@ import {
 const SAVE_DELAY_MS = 500;
 
 type SaveStatus = "idle" | "saving" | "saved" | "error";
+const PHOTO_PROMPT = "A photo from today?";
 
-// The nightly check-in: one question per card, then the free-text lines, then a summary.
-// Every change autosaves.
+// The nightly check-in: one question per card, then the photo and free-text lines, then a
+// summary. Every change autosaves.
 export function CheckIn({
   entryDate,
   sunday,
   initialAnswers,
   initialLines,
+  initialPhotoUrl,
   initialPeople,
 }: {
   entryDate: string;
   sunday: boolean;
   initialAnswers: Answers;
   initialLines: Lines;
+  initialPhotoUrl: string | null;
   initialPeople: Person[];
 }) {
   const cards = checkInCards(sunday);
   const [answers, setAnswers] = useState<Answers>(initialAnswers);
   const [lines, setLines] = useState<Lines>(initialLines);
   const [people, setPeople] = useState<Person[]>(initialPeople);
-  const [index, setIndex] = useState(() => startingCard(cards, initialAnswers, initialLines));
+  const photo = usePhoto(entryDate, initialPhotoUrl);
+  const [index, setIndex] = useState(() =>
+    startingCard(cards, { answers: initialAnswers, lines: initialLines, hasPhoto: initialPhotoUrl !== null }),
+  );
   const [direction, setDirection] = useState<"forward" | "back">("forward");
   const save = useAutosave(entryDate, answers, lines);
 
@@ -76,8 +84,9 @@ export function CheckIn({
   }
 
   const card: Card | undefined = cards[index]; // undefined: the summary
-  const isFilled = (c: Card) => (isLineKey(c) ? lines[c].trim() !== "" : isAnswered(answers[c]));
-  const isEmpty = !card || (isLineKey(card) ? lines[card].trim() === "" : isEmptyAnswer(answers[card] ?? EMPTY_ANSWER));
+  const day = { answers, lines, hasPhoto: photo.url !== null };
+  const isEmpty =
+    !card || (card === "photo" || isLineKey(card) ? !isCardFilled(card, day) : isEmptyAnswer(answers[card] ?? EMPTY_ANSWER));
 
   return (
     <div className="stepper">
@@ -88,7 +97,7 @@ export function CheckIn({
             key={c}
             type="button"
             className="progress-dot"
-            data-state={i === index ? "current" : isFilled(c) ? "answered" : "empty"}
+            data-state={i === index ? "current" : isCardFilled(c, day) ? "answered" : "empty"}
             aria-label={`Card ${i + 1}: ${promptFor(c)}`}
             aria-current={i === index ? "step" : undefined}
             onClick={() => goTo(i)}
@@ -98,7 +107,16 @@ export function CheckIn({
 
       <div key={index} className="card" data-direction={direction}>
         {!card ? (
-          <SummaryCard cards={cards} answers={answers} lines={lines} people={people} onEdit={goTo} />
+          <SummaryCard
+            cards={cards}
+            answers={answers}
+            lines={lines}
+            photoUrl={photo.url}
+            people={people}
+            onEdit={goTo}
+          />
+        ) : card === "photo" ? (
+          <PhotoCard count={`${index + 1} of ${cards.length}`} photo={photo} />
         ) : isLineKey(card) ? (
           <LineCard
             lineKey={card}
@@ -133,6 +151,7 @@ export function CheckIn({
 }
 
 function promptFor(card: Card): string {
+  if (card === "photo") return PHOTO_PROMPT;
   return isLineKey(card) ? LINES[card].prompt : QUESTIONS.find((q) => q.key === card)!.prompt;
 }
 
@@ -333,6 +352,122 @@ function LineCard({
   );
 }
 
+// The day's photo. Uploads and removals happen straight away (not debounced) and live here,
+// above the cards, so moving to another card mid-upload doesn't lose them.
+function usePhoto(entryDate: string, initialUrl: string | null) {
+  const [url, setUrl] = useState(initialUrl);
+  const [pending, setPending] = useState<string | null>(null); // preview while uploading
+  const [busy, setBusy] = useState<"" | "uploading" | "removing">("");
+  const [error, setError] = useState("");
+
+  async function upload(file: File) {
+    setBusy("uploading");
+    setError("");
+    let preview: string | null = null;
+    try {
+      const jpeg = await resizePhoto(file);
+      preview = URL.createObjectURL(jpeg);
+      setPending(preview);
+      const form = new FormData();
+      form.append("photo", jpeg, "photo.jpg");
+      await savePhotoAction(entryDate, form);
+      if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
+      setUrl(preview); // already on screen, so no reload
+    } catch {
+      if (preview) URL.revokeObjectURL(preview);
+      setError("Couldn't upload the photo. Try again.");
+    } finally {
+      setPending(null);
+      setBusy("");
+    }
+  }
+
+  async function remove() {
+    if (!window.confirm("Remove today's photo?")) return;
+    setBusy("removing");
+    setError("");
+    try {
+      await removePhotoAction(entryDate);
+      if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
+      setUrl(null);
+    } catch {
+      setError("Couldn't remove the photo. Try again.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  return { url, shown: pending ?? url, busy, error, upload, remove };
+}
+
+// Shrinks a photo to MAX_PHOTO_SIDE on its longest side and re-encodes it as JPEG, so uploads
+// are a few hundred KB even on mobile data. The browser applies the photo's rotation when it
+// decodes it, so the result is the right way up.
+async function resizePhoto(file: File): Promise<Blob> {
+  const source = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = source;
+    await image.decode();
+    const { width, height } = fitWithin(image.naturalWidth, image.naturalHeight, MAX_PHOTO_SIDE);
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext("2d")!.drawImage(image, 0, 0, width, height);
+    return await new Promise((resolve, reject) =>
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Couldn't encode"))), "image/jpeg", 0.85),
+    );
+  } finally {
+    URL.revokeObjectURL(source);
+  }
+}
+
+function PhotoCard({ count, photo }: { count: string; photo: ReturnType<typeof usePhoto> }) {
+  const input = useRef<HTMLInputElement>(null);
+  const pick = () => input.current?.click();
+
+  return (
+    <section className="question">
+      <p className="card-count">{count}</p>
+      <h2 className="question-prompt">{PHOTO_PROMPT}</h2>
+      {/* On a phone this offers the camera or the photo library. */}
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = ""; // so picking the same photo again still counts
+          if (file) photo.upload(file);
+        }}
+      />
+      {photo.shown ? (
+        <>
+          <div className="photo-frame" data-busy={photo.busy !== "" || undefined}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- a signed URL or local preview */}
+            <img className="photo" src={photo.shown} alt="Today's photo" />
+            {photo.busy && <p className="photo-busy">{photo.busy === "uploading" ? "Uploading…" : "Removing…"}</p>}
+          </div>
+          <div className="photo-actions">
+            <button type="button" className="chip chip-small" onClick={pick} disabled={photo.busy !== ""}>
+              Replace
+            </button>
+            <button type="button" className="chip chip-small" onClick={photo.remove} disabled={photo.busy !== ""}>
+              Remove
+            </button>
+          </div>
+        </>
+      ) : (
+        <button type="button" className="photo-add" onClick={pick} disabled={photo.busy !== ""}>
+          {photo.busy === "uploading" ? "Getting it ready…" : "+ Add a photo"}
+        </button>
+      )}
+      {photo.error && <p className="error">{photo.error}</p>}
+    </section>
+  );
+}
+
 // "+ someone new" chip: turns into a name box with an Add button.
 function AddPerson({ onAdd, small = false }: { onAdd: (name: string) => Promise<void>; small?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -394,12 +529,14 @@ function SummaryCard({
   cards,
   answers,
   lines,
+  photoUrl,
   people,
   onEdit,
 }: {
   cards: Card[];
   answers: Answers;
   lines: Lines;
+  photoUrl: string | null;
   people: Person[];
   onEdit: (index: number) => void;
 }) {
@@ -409,6 +546,21 @@ function SummaryCard({
       <p className="question-hint">Tap anything to change it.</p>
       <ul className="summary-list">
         {cards.map((card, i) => {
+          if (card === "photo") {
+            return (
+              <li key={card}>
+                <button type="button" className="summary-row" onClick={() => onEdit(i)}>
+                  <span className="summary-prompt">Photo</span>
+                  {photoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- a signed URL or local preview
+                    <img className="summary-photo" src={photoUrl} alt="Today's photo" />
+                  ) : (
+                    <span className="summary-answer summary-empty">skipped</span>
+                  )}
+                </button>
+              </li>
+            );
+          }
           let shown: string;
           let note = "";
           if (isLineKey(card)) {
@@ -439,7 +591,7 @@ function SummaryCard({
 function useAutosave(entryDate: string, answers: Answers, lines: Lines) {
   const [status, setStatus] = useState<SaveStatus>("idle");
   const latest = useRef({ answers, lines });
-  const dirty = useRef(new Set<Card>());
+  const dirty = useRef(new Set<QuestionKey | LineKey>()); // the photo saves on its own
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const queue = useRef<Promise<void>>(Promise.resolve());
 
@@ -483,7 +635,7 @@ function useAutosave(entryDate: string, answers: Answers, lines: Lines) {
 
   return {
     status,
-    changed(key: Card) {
+    changed(key: QuestionKey | LineKey) {
       dirty.current.add(key);
       clearTimeout(timer.current);
       timer.current = setTimeout(flush, SAVE_DELAY_MS);

@@ -1,29 +1,34 @@
 // Reading and writing a day's entry, and the people list. Server-only: goes through lib/db.ts.
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { db } from "./db";
 import { cleanName, type Person } from "./people";
+import { PHOTO_BUCKET, PHOTO_URL_SECONDS, photoPath } from "./photos";
 import { EMPTY_LINES, type Answers, type LineKey, type Lines, type QuestionKey } from "./questions";
 
 type AnswerRow = { question_key: QuestionKey; selected: string[]; other_text: string | null; note: string | null };
 type EntryRow = {
   one_liner: string | null;
   week_sentence: string | null;
+  photo_path: string | null;
   highlight_person_id: string | null;
   answers: AnswerRow[];
   entry_people: { person_id: string }[];
 };
 
-// A day's tap answers and free-text lines. A day with no entry is blank: no answers, empty lines.
-export async function getEntry(entryDate: string): Promise<{ answers: Answers; lines: Lines }> {
+// A day's tap answers, free-text lines and photo. A day with no entry is blank.
+export async function getEntry(
+  entryDate: string,
+): Promise<{ answers: Answers; lines: Lines; photoPath: string | null }> {
   const { data, error } = await db()
     .from("entries")
     .select(
-      "one_liner, week_sentence, highlight_person_id, answers(question_key, selected, other_text, note), entry_people(person_id)",
+      "one_liner, week_sentence, photo_path, highlight_person_id, answers(question_key, selected, other_text, note), entry_people(person_id)",
     )
     .eq("entry_date", entryDate)
     .maybeSingle<EntryRow>();
   if (error) throw new Error(`Loading ${entryDate}: ${error.message}`);
-  if (!data) return { answers: {}, lines: EMPTY_LINES };
+  if (!data) return { answers: {}, lines: EMPTY_LINES, photoPath: null };
 
   const answers: Answers = {};
   for (const row of data.answers) {
@@ -32,7 +37,11 @@ export async function getEntry(entryDate: string): Promise<{ answers: Answers; l
     if (row.question_key === "highlight" && data.highlight_person_id) people = [data.highlight_person_id];
     answers[row.question_key] = { selected: row.selected, other: row.other_text ?? "", note: row.note ?? "", people };
   }
-  return { answers, lines: { one_liner: data.one_liner ?? "", week_sentence: data.week_sentence ?? "" } };
+  return {
+    answers,
+    lines: { one_liner: data.one_liner ?? "", week_sentence: data.week_sentence ?? "" },
+    photoPath: data.photo_path,
+  };
 }
 
 // Everyone I've named, most-seen first (then A–Z), so the usual people are the first chips.
@@ -113,6 +122,51 @@ export async function saveLine(entryDate: string, key: LineKey, text: string | n
   const cleared = await db().from("entries").update({ [key]: null }).eq("entry_date", entryDate).select("id");
   if (cleared.error) throw new Error(`Saving ${key}: ${cleared.error.message}`);
   if (cleared.data[0]) await removeEntryIfEmpty(cleared.data[0].id);
+}
+
+// Stores the day's photo (a JPEG already checked by the action), replacing any earlier one.
+// The new file is uploaded first, so a failed upload leaves the old photo in place.
+export async function savePhoto(entryDate: string, jpeg: Uint8Array): Promise<void> {
+  const path = photoPath(entryDate, randomUUID());
+  const uploaded = await db().storage.from(PHOTO_BUCKET).upload(path, jpeg, { contentType: "image/jpeg" });
+  if (uploaded.error) throw new Error(`Uploading photo: ${uploaded.error.message}`);
+
+  try {
+    const old = await db().from("entries").select("photo_path").eq("entry_date", entryDate).maybeSingle();
+    if (old.error) throw new Error(old.error.message);
+    const saved = await db()
+      .from("entries")
+      .upsert({ entry_date: entryDate, photo_path: path }, { onConflict: "entry_date" });
+    if (saved.error) throw new Error(saved.error.message);
+    if (old.data?.photo_path) await db().storage.from(PHOTO_BUCKET).remove([old.data.photo_path]);
+  } catch (error) {
+    await db().storage.from(PHOTO_BUCKET).remove([path]); // don't leave an unused file behind
+    throw new Error(`Saving photo: ${(error as Error).message}`);
+  }
+}
+
+// Removes the day's photo: from the entry, then the file itself.
+export async function removePhoto(entryDate: string): Promise<void> {
+  const { data: entry, error } = await db()
+    .from("entries")
+    .select("id, photo_path")
+    .eq("entry_date", entryDate)
+    .maybeSingle();
+  if (error) throw new Error(`Removing photo: ${error.message}`);
+  if (!entry?.photo_path) return;
+
+  const cleared = await db().from("entries").update({ photo_path: null }).eq("id", entry.id);
+  if (cleared.error) throw new Error(`Removing photo: ${cleared.error.message}`);
+  const removed = await db().storage.from(PHOTO_BUCKET).remove([entry.photo_path]);
+  if (removed.error) throw new Error(`Removing photo file: ${removed.error.message}`);
+  await removeEntryIfEmpty(entry.id);
+}
+
+// A short-lived link to show a photo from the private bucket.
+export async function photoUrl(path: string): Promise<string> {
+  const { data, error } = await db().storage.from(PHOTO_BUCKET).createSignedUrl(path, PHOTO_URL_SECONDS);
+  if (error) throw new Error(`Showing photo: ${error.message}`);
+  return data.signedUrl;
 }
 
 // An answer with nothing left in it is deleted (with its people).

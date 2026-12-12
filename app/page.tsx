@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { CheckIn } from "./check-in";
 import { logout } from "./login/actions";
 import { entryDateFor, getAppTimeZone, isSunday } from "@/lib/day";
-import { getEntry, getPeople } from "@/lib/entries";
+import { getEntry, getPeople, photoUrl } from "@/lib/entries";
 
 export default function Home() {
   return (
@@ -27,9 +27,9 @@ export default function Home() {
 async function TodaysCheckIn() {
   await connection();
   const entryDate = entryDateFor(new Date(), getAppTimeZone());
-  const { answers, lines } = await getEntry(entryDate);
+  const { answers, lines, photoPath } = await getEntry(entryDate);
   const pickedIds = [...(answers.who?.people ?? []), ...(answers.highlight?.people ?? [])];
-  const people = await getPeople(pickedIds);
+  const [people, photo] = await Promise.all([getPeople(pickedIds), photoPath ? photoUrl(photoPath) : null]);
   // key: a new day starts a fresh check-in instead of reusing yesterday's state.
   return (
     <CheckIn
@@ -38,6 +38,7 @@ async function TodaysCheckIn() {
       sunday={isSunday(entryDate)}
       initialAnswers={answers}
       initialLines={lines}
+      initialPhotoUrl={photo}
       initialPeople={people}
     />
   );

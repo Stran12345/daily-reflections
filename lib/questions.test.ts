@@ -11,6 +11,7 @@ import {
   startingCard,
   toggleOption,
   type Answer,
+  type Answers,
 } from "./questions";
 
 const a = (selected: string[] = [], other = "", note = "", people: string[] = []): Answer => ({ selected, other, note, people });
@@ -138,13 +139,15 @@ describe("cleanAnswer", () => {
 });
 
 describe("checkInCards", () => {
-  it("is the six questions, then 'Anything specific?'", () => {
-    expect(checkInCards(false)).toEqual(["day_type", "time_spent", "who", "energy", "highlight", "tomorrow", "one_liner"]);
+  it("is the six questions, the photo, then 'Anything specific?'", () => {
+    expect(checkInCards(false)).toEqual([
+      "day_type", "time_spent", "who", "energy", "highlight", "tomorrow", "photo", "one_liner",
+    ]);
   });
 
   it("adds the week sentence before 'Anything specific?' on Sundays", () => {
-    expect(checkInCards(true).slice(-2)).toEqual(["week_sentence", "one_liner"]);
-    expect(checkInCards(true)).toHaveLength(8);
+    expect(checkInCards(true).slice(-3)).toEqual(["photo", "week_sentence", "one_liner"]);
+    expect(checkInCards(true)).toHaveLength(9);
   });
 });
 
@@ -169,40 +172,45 @@ describe("cleanLine", () => {
 describe("startingCard", () => {
   const weekday = checkInCards(false);
   const sunday = checkInCards(true);
-  const lines = (one_liner = "", week_sentence = "") => ({ one_liner, week_sentence });
+  const day = (answers: Answers = {}, { one_liner = "", week_sentence = "", hasPhoto = false } = {}) => ({
+    answers,
+    lines: { one_liner, week_sentence },
+    hasPhoto,
+  });
 
   it("starts at the first card on a fresh day", () => {
-    expect(startingCard(weekday, {}, lines())).toBe(0);
+    expect(startingCard(weekday, day())).toBe(0);
   });
 
   it("resumes after the last answered question", () => {
-    expect(startingCard(weekday, { day_type: a(["fun"]), time_spent: a(["gym"]) }, lines())).toBe(2);
+    expect(startingCard(weekday, day({ day_type: a(["fun"]), time_spent: a(["gym"]) }))).toBe(2);
   });
 
   it("counts 'Other' text as answered", () => {
-    expect(startingCard(weekday, { day_type: a([], "beach day") }, lines())).toBe(1);
+    expect(startingCard(weekday, day({ day_type: a([], "beach day") }))).toBe(1);
   });
 
   it("skipped questions earlier on don't pull it back", () => {
-    expect(startingCard(weekday, { day_type: a(["fun"]), energy: a(["low"]) }, lines())).toBe(4);
-  });
-
-  it("goes to 'Anything specific?' once the last question is answered", () => {
-    expect(startingCard(weekday, { tomorrow: a(["neutral"]) }, lines())).toBe(QUESTIONS.length);
-    expect(sunday[startingCard(sunday, { tomorrow: a(["neutral"]) }, lines())]).toBe("week_sentence");
-  });
-
-  it("opens the summary once 'Anything specific?' is filled in", () => {
-    expect(startingCard(weekday, {}, lines("ramen"))).toBe(weekday.length);
-    expect(startingCard(sunday, {}, lines("ramen"))).toBe(sunday.length);
-  });
-
-  it("the week sentence counts as filled in on Sundays", () => {
-    expect(sunday[startingCard(sunday, {}, lines("", "good week"))]).toBe("one_liner");
+    expect(startingCard(weekday, day({ day_type: a(["fun"]), energy: a(["low"]) }))).toBe(4);
   });
 
   it("ignores empty answers and note-only answers", () => {
-    expect(startingCard(weekday, { day_type: a(["fun"]), energy: a([], "", "tired") }, lines())).toBe(1);
+    expect(startingCard(weekday, day({ day_type: a(["fun"]), energy: a([], "", "tired") }))).toBe(1);
+  });
+
+  it("goes to the photo once the last question is answered", () => {
+    expect(weekday[startingCard(weekday, day({ tomorrow: a(["neutral"]) }))]).toBe("photo");
+  });
+
+  it("after the photo: the week sentence on Sundays, otherwise 'Anything specific?'", () => {
+    expect(weekday[startingCard(weekday, day({}, { hasPhoto: true }))]).toBe("one_liner");
+    expect(sunday[startingCard(sunday, day({}, { hasPhoto: true }))]).toBe("week_sentence");
+    expect(sunday[startingCard(sunday, day({}, { week_sentence: "good week" }))]).toBe("one_liner");
+  });
+
+  it("opens the summary once 'Anything specific?' is filled in", () => {
+    expect(startingCard(weekday, day({}, { one_liner: "ramen" }))).toBe(weekday.length);
+    expect(startingCard(sunday, day({}, { one_liner: "ramen" }))).toBe(sunday.length);
   });
 });
 
@@ -212,7 +220,7 @@ describe("people in answers", () => {
 
   it("picking people answers 'who'", () => {
     expect(isAnswered(a([], "", "", [SAM]))).toBe(true);
-    expect(startingCard(checkInCards(false), { who: a([], "", "", [SAM]) }, { one_liner: "", week_sentence: "" })).toBe(3);
+    expect(startingCard(checkInCards(false), { answers: { who: a([], "", "", [SAM]) }, lines: { one_liner: "", week_sentence: "" }, hasPhoto: false })).toBe(3);
   });
 
   it("'who' accepts any number of people, or 'nobody', never both", () => {

@@ -2,8 +2,9 @@
 
 import { requireSession } from "@/lib/auth/require-session";
 import { entryDateFor, getAppTimeZone, isSunday, isValidDate } from "@/lib/day";
-import { addPerson, saveAnswer, saveLine } from "@/lib/entries";
+import { addPerson, removePhoto, saveAnswer, saveLine, savePhoto } from "@/lib/entries";
 import type { Person } from "@/lib/people";
+import { isJpeg, MAX_PHOTO_BYTES } from "@/lib/photos";
 import { cleanAnswer, cleanLine, type Answer } from "@/lib/questions";
 
 // Called by the check-in after each change (debounced). Throws on bad input or a failed save,
@@ -24,6 +25,25 @@ export async function saveLineAction(entryDate: string, key: string, text: strin
     throw new Error("The week sentence is only for Sundays.");
   }
   await saveLine(entryDate, cleaned.key, cleaned.text);
+}
+
+// The day's photo, sent as a JPEG the browser has already resized. Replaces any earlier photo.
+export async function savePhotoAction(entryDate: string, formData: FormData): Promise<void> {
+  await requireSession();
+  checkEntryDate(entryDate);
+  const file = formData.get("photo");
+  if (!(file instanceof File) || file.size === 0 || file.size > MAX_PHOTO_BYTES) {
+    throw new Error("The photo is missing or too big.");
+  }
+  const jpeg = new Uint8Array(await file.arrayBuffer());
+  if (!isJpeg(jpeg)) throw new Error("The photo must be a JPEG.");
+  await savePhoto(entryDate, jpeg);
+}
+
+export async function removePhotoAction(entryDate: string): Promise<void> {
+  await requireSession();
+  checkEntryDate(entryDate);
+  await removePhoto(entryDate);
 }
 
 // "+ someone new": adds the person (or finds them, if the name already exists) and returns them.
