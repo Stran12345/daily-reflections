@@ -182,7 +182,7 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
   **Test it:** both save and reload; the note box stays collapsed until tapped;
   empty text is stored as null, not "".
 
-- [ ] **10. People for "Who you saw" and the Q5 highlight.** Migration for
+- [x] **10. People for "Who you saw" and the Q5 highlight.** Migration for
   `people`, `entry_people` and `entries.highlight_person_id`. Q3: chips for
   previously named people, "nobody really", and "+ someone new"; picking
   "nobody really" clears the people and the other way round. Q5: tapping "a
