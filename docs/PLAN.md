@@ -198,7 +198,7 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
 - **12. Weather: dropped** (decided 2026-12-12). Nothing in the plan would
   use it. Migration `0003_drop_weather.sql` removes the unused columns.
 
-- [ ] **13. Photo.** Private `photos` bucket. Pick or take one photo, resize in
+- [x] **13. Photo.** Private `photos` bucket. Pick or take one photo, resize in
   the browser, upload, store `photo_path`. Show a thumbnail via signed URL;
   replace or remove it.
   **Test it:** an iPhone photo uploads in a few seconds on mobile data and shows
