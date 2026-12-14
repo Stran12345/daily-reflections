@@ -186,11 +186,17 @@ export const LINES: Record<LineKey, { prompt: string; placeholder: string }> = {
   one_liner: { prompt: "Anything specific?", placeholder: "Anything at all" },
 };
 
-// The check-in's cards in order: the six questions, the photo, the week sentence (Sundays only),
-// then "Anything specific?". The summary comes after the last card.
-export type Card = QuestionKey | "photo" | LineKey;
+// The check-in's cards in order: the six questions, the photo, the song, the week sentence
+// (Sundays only), then "Anything specific?". The summary comes after the last card.
+export type Card = QuestionKey | "photo" | "song" | LineKey;
 export function checkInCards(sunday: boolean): Card[] {
-  return [...QUESTIONS.map((q) => q.key), "photo", ...(sunday ? (["week_sentence"] as const) : []), "one_liner"];
+  return [
+    ...QUESTIONS.map((q) => q.key),
+    "photo",
+    "song",
+    ...(sunday ? (["week_sentence"] as const) : []),
+    "one_liner",
+  ];
 }
 
 export function isLineKey(card: Card): card is LineKey {
@@ -208,10 +214,11 @@ export function cleanLine(key: string, raw: unknown): { key: LineKey; text: stri
 }
 
 // What's filled in so far today, for the progress bar and for where to reopen.
-export type DayFill = { answers: Answers; lines: Lines; hasPhoto: boolean };
+export type DayFill = { answers: Answers; lines: Lines; hasPhoto: boolean; hasSong: boolean };
 
 export function isCardFilled(card: Card, day: DayFill): boolean {
   if (card === "photo") return day.hasPhoto;
+  if (card === "song") return day.hasSong;
   if (isLineKey(card)) return day.lines[card].trim() !== "";
   return isAnswered(day.answers[card]);
 }

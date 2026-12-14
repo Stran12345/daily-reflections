@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { db } from "./db";
 import { cleanName, type Person } from "./people";
 import { PHOTO_BUCKET, PHOTO_URL_SECONDS, photoPath } from "./photos";
+import type { Song } from "./songs";
 import { EMPTY_LINES, type Answers, type LineKey, type Lines, type QuestionKey } from "./questions";
 
 type AnswerRow = { question_key: QuestionKey; selected: string[]; other_text: string | null; note: string | null };
@@ -11,24 +12,28 @@ type EntryRow = {
   one_liner: string | null;
   week_sentence: string | null;
   photo_path: string | null;
+  song_track_id: string | null;
+  song_title: string | null;
+  song_artist: string | null;
+  song_image_url: string | null;
   highlight_person_id: string | null;
   answers: AnswerRow[];
   entry_people: { person_id: string }[];
 };
 
-// A day's tap answers, free-text lines and photo. A day with no entry is blank.
+// A day's tap answers, free-text lines, photo and song. A day with no entry is blank.
 export async function getEntry(
   entryDate: string,
-): Promise<{ answers: Answers; lines: Lines; photoPath: string | null }> {
+): Promise<{ answers: Answers; lines: Lines; photoPath: string | null; song: Song | null }> {
   const { data, error } = await db()
     .from("entries")
     .select(
-      "one_liner, week_sentence, photo_path, highlight_person_id, answers(question_key, selected, other_text, note), entry_people(person_id)",
+      "one_liner, week_sentence, photo_path, song_track_id, song_title, song_artist, song_image_url, highlight_person_id, answers(question_key, selected, other_text, note), entry_people(person_id)",
     )
     .eq("entry_date", entryDate)
     .maybeSingle<EntryRow>();
   if (error) throw new Error(`Loading ${entryDate}: ${error.message}`);
-  if (!data) return { answers: {}, lines: EMPTY_LINES, photoPath: null };
+  if (!data) return { answers: {}, lines: EMPTY_LINES, photoPath: null, song: null };
 
   const answers: Answers = {};
   for (const row of data.answers) {
@@ -41,6 +46,14 @@ export async function getEntry(
     answers,
     lines: { one_liner: data.one_liner ?? "", week_sentence: data.week_sentence ?? "" },
     photoPath: data.photo_path,
+    song: data.song_track_id
+      ? {
+          trackId: data.song_track_id,
+          title: data.song_title ?? "",
+          artist: data.song_artist ?? "",
+          imageUrl: data.song_image_url,
+        }
+      : null,
   };
 }
 
@@ -121,6 +134,25 @@ export async function saveLine(entryDate: string, key: LineKey, text: string | n
   }
   const cleared = await db().from("entries").update({ [key]: null }).eq("entry_date", entryDate).select("id");
   if (cleared.error) throw new Error(`Saving ${key}: ${cleared.error.message}`);
+  if (cleared.data[0]) await removeEntryIfEmpty(cleared.data[0].id);
+}
+
+// Saves the day's song (already checked by cleanSong), or clears it with null. Clearing it may
+// leave the day empty, so it's removed.
+export async function saveSong(entryDate: string, song: Song | null): Promise<void> {
+  const columns = {
+    song_track_id: song?.trackId ?? null,
+    song_title: song?.title ?? null,
+    song_artist: song?.artist || null,
+    song_image_url: song?.imageUrl ?? null,
+  };
+  if (song) {
+    const saved = await db().from("entries").upsert({ entry_date: entryDate, ...columns }, { onConflict: "entry_date" });
+    if (saved.error) throw new Error(`Saving song: ${saved.error.message}`);
+    return;
+  }
+  const cleared = await db().from("entries").update(columns).eq("entry_date", entryDate).select("id");
+  if (cleared.error) throw new Error(`Clearing song: ${cleared.error.message}`);
   if (cleared.data[0]) await removeEntryIfEmpty(cleared.data[0].id);
 }
 

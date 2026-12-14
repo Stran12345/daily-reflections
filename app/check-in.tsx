@@ -1,9 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { addPersonAction, removePhotoAction, saveAnswerAction, saveLineAction, savePhotoAction } from "./actions";
+import {
+  addPersonAction,
+  removePhotoAction,
+  saveAnswerAction,
+  saveLineAction,
+  savePhotoAction,
+  saveSongAction,
+} from "./actions";
 import { MAX_NAME_LENGTH, type Person } from "@/lib/people";
 import { fitWithin, MAX_PHOTO_SIDE } from "@/lib/photos";
+import { MAX_QUERY_LENGTH, type Song, type SongResult } from "@/lib/songs";
 import {
   answerLabels,
   checkInCards,
@@ -32,15 +40,18 @@ const SAVE_DELAY_MS = 500;
 
 type SaveStatus = "idle" | "saving" | "saved" | "error";
 const PHOTO_PROMPT = "A photo from today?";
+const SONG_PROMPT = "Song of the day?";
+const SEARCH_DELAY_MS = 300; // wait for a pause in typing before searching
 
-// The nightly check-in: one question per card, then the photo and free-text lines, then a
-// summary. Every change autosaves.
+// The nightly check-in: one question per card, then the photo, song and free-text lines, then
+// a summary. Every change autosaves.
 export function CheckIn({
   entryDate,
   sunday,
   initialAnswers,
   initialLines,
   initialPhotoUrl,
+  initialSong,
   initialPeople,
 }: {
   entryDate: string;
@@ -48,6 +59,7 @@ export function CheckIn({
   initialAnswers: Answers;
   initialLines: Lines;
   initialPhotoUrl: string | null;
+  initialSong: Song | null;
   initialPeople: Person[];
 }) {
   const cards = checkInCards(sunday);
@@ -55,8 +67,14 @@ export function CheckIn({
   const [lines, setLines] = useState<Lines>(initialLines);
   const [people, setPeople] = useState<Person[]>(initialPeople);
   const photo = usePhoto(entryDate, initialPhotoUrl);
+  const song = useSong(entryDate, initialSong);
   const [index, setIndex] = useState(() =>
-    startingCard(cards, { answers: initialAnswers, lines: initialLines, hasPhoto: initialPhotoUrl !== null }),
+    startingCard(cards, {
+      answers: initialAnswers,
+      lines: initialLines,
+      hasPhoto: initialPhotoUrl !== null,
+      hasSong: initialSong !== null,
+    }),
   );
   const [direction, setDirection] = useState<"forward" | "back">("forward");
   const save = useAutosave(entryDate, answers, lines);
@@ -84,9 +102,10 @@ export function CheckIn({
   }
 
   const card: Card | undefined = cards[index]; // undefined: the summary
-  const day = { answers, lines, hasPhoto: photo.url !== null };
-  const isEmpty =
-    !card || (card === "photo" || isLineKey(card) ? !isCardFilled(card, day) : isEmptyAnswer(answers[card] ?? EMPTY_ANSWER));
+  const day = { answers, lines, hasPhoto: photo.url !== null, hasSong: song.song !== null };
+  const isQuestion = (c: Card): c is QuestionKey => QUESTIONS.some((q) => q.key === c);
+  // On a question, a note alone also counts, so the button says Next rather than Skip.
+  const isEmpty = !card || (isQuestion(card) ? isEmptyAnswer(answers[card] ?? EMPTY_ANSWER) : !isCardFilled(card, day));
 
   return (
     <div className="stepper">
@@ -112,11 +131,14 @@ export function CheckIn({
             answers={answers}
             lines={lines}
             photoUrl={photo.url}
+            song={song.song}
             people={people}
             onEdit={goTo}
           />
         ) : card === "photo" ? (
           <PhotoCard count={`${index + 1} of ${cards.length}`} photo={photo} />
+        ) : card === "song" ? (
+          <SongCard count={`${index + 1} of ${cards.length}`} song={song} />
         ) : isLineKey(card) ? (
           <LineCard
             lineKey={card}
@@ -152,6 +174,7 @@ export function CheckIn({
 
 function promptFor(card: Card): string {
   if (card === "photo") return PHOTO_PROMPT;
+  if (card === "song") return SONG_PROMPT;
   return isLineKey(card) ? LINES[card].prompt : QUESTIONS.find((q) => q.key === card)!.prompt;
 }
 
@@ -468,6 +491,155 @@ function PhotoCard({ count, photo }: { count: string; photo: ReturnType<typeof u
   );
 }
 
+// The song of the day. Each pick saves straight away, one save at a time and in order. If a
+// save fails, the card goes back to the last song that did save.
+function useSong(entryDate: string, initial: Song | null) {
+  const [song, setSong] = useState(initial);
+  const [error, setError] = useState("");
+  const saved = useRef(initial);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+
+  function pick(next: Song | null) {
+    setSong(next);
+    setError("");
+    queue.current = queue.current.then(async () => {
+      try {
+        await saveSongAction(entryDate, next);
+        saved.current = next;
+      } catch {
+        setSong(saved.current);
+        setError("Couldn't save the song. Try again.");
+      }
+    });
+  }
+
+  return { song, error, pick };
+}
+
+function SongCard({ count, song }: { count: string; song: ReturnType<typeof useSong> }) {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<SongResult[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState("");
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const inflight = useRef<AbortController>(undefined);
+
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      inflight.current?.abort();
+    },
+    [],
+  );
+
+  // Search after a pause in typing; a newer search cancels an older one.
+  function type(value: string) {
+    setQuery(value);
+    clearTimeout(timer.current);
+    inflight.current?.abort();
+    const q = value.trim();
+    setSearchError("");
+    if (!q) {
+      setResults([]);
+      setSearching(false);
+      return;
+    }
+    setSearching(true);
+    timer.current = setTimeout(() => search(q), SEARCH_DELAY_MS);
+  }
+
+  async function search(q: string) {
+    const controller = new AbortController();
+    inflight.current = controller;
+    try {
+      const response = await fetch(`/api/songs/search?q=${encodeURIComponent(q)}`, { signal: controller.signal });
+      if (!response.ok) throw new Error(`Search: ${response.status}`);
+      setResults(await response.json());
+    } catch {
+      if (!controller.signal.aborted) setSearchError("Search isn't working right now. Try again.");
+    } finally {
+      if (!controller.signal.aborted) setSearching(false);
+    }
+  }
+
+  function pick(result: SongResult) {
+    const { trackId, title, artist, imageUrl } = result;
+    song.pick({ trackId, title, artist, imageUrl });
+    setQuery("");
+    setResults([]);
+    (document.activeElement as HTMLElement | null)?.blur(); // put the keyboard away
+  }
+
+  return (
+    <section className="question">
+      <p className="card-count">{count}</p>
+      <h2 className="question-prompt">{SONG_PROMPT}</h2>
+      {song.song && (
+        <>
+          <SongRow song={song.song} picked onClick={() => song.pick(null)} />
+          <p className="question-hint">Tap it to remove it.</p>
+        </>
+      )}
+      <input
+        className="input"
+        type="search"
+        aria-label="Search for a song"
+        placeholder={song.song ? "Search for a different song" : "Search Spotify"}
+        value={query}
+        maxLength={MAX_QUERY_LENGTH}
+        autoComplete="off"
+        autoCorrect="off"
+        enterKeyHint="search"
+        onChange={(e) => type(e.target.value)}
+      />
+      {searching && results.length === 0 && <p className="loading">Searching…</p>}
+      {searchError && <p className="error">{searchError}</p>}
+      {!searching && !searchError && query.trim() && results.length === 0 && (
+        <p className="loading">No songs found.</p>
+      )}
+      {results.length > 0 && (
+        <ul className="song-results">
+          {results.map((result) => (
+            <li key={result.trackId}>
+              <SongRow
+                song={result}
+                thumbUrl={result.thumbUrl}
+                picked={song.song?.trackId === result.trackId}
+                onClick={() => (song.song?.trackId === result.trackId ? song.pick(null) : pick(result))}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      {song.error && <p className="error">{song.error}</p>}
+    </section>
+  );
+}
+
+function SongRow({
+  song,
+  thumbUrl,
+  picked,
+  onClick,
+}: {
+  song: Song;
+  thumbUrl?: string | null;
+  picked: boolean;
+  onClick: () => void;
+}) {
+  const cover = thumbUrl ?? song.imageUrl;
+  return (
+    <button type="button" className="song" aria-pressed={picked} onClick={onClick}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- album art from Spotify */}
+      {cover ? <img className="song-cover" src={cover} alt="" /> : <span className="song-cover" />}
+      <span className="song-text">
+        <span className="song-title">{song.title}</span>
+        <span className="song-artist">{song.artist}</span>
+      </span>
+    </button>
+  );
+}
+
 // "+ someone new" chip: turns into a name box with an Add button.
 function AddPerson({ onAdd, small = false }: { onAdd: (name: string) => Promise<void>; small?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -530,6 +702,7 @@ function SummaryCard({
   answers,
   lines,
   photoUrl,
+  song,
   people,
   onEdit,
 }: {
@@ -537,6 +710,7 @@ function SummaryCard({
   answers: Answers;
   lines: Lines;
   photoUrl: string | null;
+  song: Song | null;
   people: Person[];
   onEdit: (index: number) => void;
 }) {
@@ -554,6 +728,27 @@ function SummaryCard({
                   {photoUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element -- a signed URL or local preview
                     <img className="summary-photo" src={photoUrl} alt="Today's photo" />
+                  ) : (
+                    <span className="summary-answer summary-empty">skipped</span>
+                  )}
+                </button>
+              </li>
+            );
+          }
+          if (card === "song") {
+            return (
+              <li key={card}>
+                <button type="button" className="summary-row" onClick={() => onEdit(i)}>
+                  <span className="summary-prompt">Song</span>
+                  {song ? (
+                    <span className="summary-song">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- album art from Spotify */}
+                      {song.imageUrl && <img className="song-cover" src={song.imageUrl} alt="" />}
+                      <span className="song-text">
+                        <span className="song-title">{song.title}</span>
+                        <span className="song-artist">{song.artist}</span>
+                      </span>
+                    </span>
                   ) : (
                     <span className="summary-answer summary-empty">skipped</span>
                   )}

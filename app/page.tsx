@@ -27,7 +27,7 @@ export default function Home() {
 async function TodaysCheckIn() {
   await connection();
   const entryDate = entryDateFor(new Date(), getAppTimeZone());
-  const { answers, lines, photoPath } = await getEntry(entryDate);
+  const { answers, lines, photoPath, song } = await getEntry(entryDate);
   const pickedIds = [...(answers.who?.people ?? []), ...(answers.highlight?.people ?? [])];
   const [people, photo] = await Promise.all([getPeople(pickedIds), photoPath ? photoUrl(photoPath) : null]);
   // key: a new day starts a fresh check-in instead of reusing yesterday's state.
@@ -39,6 +39,7 @@ async function TodaysCheckIn() {
       initialAnswers={answers}
       initialLines={lines}
       initialPhotoUrl={photo}
+      initialSong={song}
       initialPeople={people}
     />
   );

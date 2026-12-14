@@ -139,15 +139,15 @@ describe("cleanAnswer", () => {
 });
 
 describe("checkInCards", () => {
-  it("is the six questions, the photo, then 'Anything specific?'", () => {
+  it("is the six questions, the photo, the song, then 'Anything specific?'", () => {
     expect(checkInCards(false)).toEqual([
-      "day_type", "time_spent", "who", "energy", "highlight", "tomorrow", "photo", "one_liner",
+      "day_type", "time_spent", "who", "energy", "highlight", "tomorrow", "photo", "song", "one_liner",
     ]);
   });
 
   it("adds the week sentence before 'Anything specific?' on Sundays", () => {
-    expect(checkInCards(true).slice(-3)).toEqual(["photo", "week_sentence", "one_liner"]);
-    expect(checkInCards(true)).toHaveLength(9);
+    expect(checkInCards(true).slice(-4)).toEqual(["photo", "song", "week_sentence", "one_liner"]);
+    expect(checkInCards(true)).toHaveLength(10);
   });
 });
 
@@ -172,11 +172,10 @@ describe("cleanLine", () => {
 describe("startingCard", () => {
   const weekday = checkInCards(false);
   const sunday = checkInCards(true);
-  const day = (answers: Answers = {}, { one_liner = "", week_sentence = "", hasPhoto = false } = {}) => ({
-    answers,
-    lines: { one_liner, week_sentence },
-    hasPhoto,
-  });
+  const day = (
+    answers: Answers = {},
+    { one_liner = "", week_sentence = "", hasPhoto = false, hasSong = false } = {},
+  ) => ({ answers, lines: { one_liner, week_sentence }, hasPhoto, hasSong });
 
   it("starts at the first card on a fresh day", () => {
     expect(startingCard(weekday, day())).toBe(0);
@@ -202,9 +201,13 @@ describe("startingCard", () => {
     expect(weekday[startingCard(weekday, day({ tomorrow: a(["neutral"]) }))]).toBe("photo");
   });
 
-  it("after the photo: the week sentence on Sundays, otherwise 'Anything specific?'", () => {
-    expect(weekday[startingCard(weekday, day({}, { hasPhoto: true }))]).toBe("one_liner");
-    expect(sunday[startingCard(sunday, day({}, { hasPhoto: true }))]).toBe("week_sentence");
+  it("after the photo, the song", () => {
+    expect(weekday[startingCard(weekday, day({}, { hasPhoto: true }))]).toBe("song");
+  });
+
+  it("after the song: the week sentence on Sundays, otherwise 'Anything specific?'", () => {
+    expect(weekday[startingCard(weekday, day({}, { hasSong: true }))]).toBe("one_liner");
+    expect(sunday[startingCard(sunday, day({}, { hasSong: true }))]).toBe("week_sentence");
     expect(sunday[startingCard(sunday, day({}, { week_sentence: "good week" }))]).toBe("one_liner");
   });
 
@@ -220,7 +223,7 @@ describe("people in answers", () => {
 
   it("picking people answers 'who'", () => {
     expect(isAnswered(a([], "", "", [SAM]))).toBe(true);
-    expect(startingCard(checkInCards(false), { answers: { who: a([], "", "", [SAM]) }, lines: { one_liner: "", week_sentence: "" }, hasPhoto: false })).toBe(3);
+    expect(startingCard(checkInCards(false), { answers: { who: a([], "", "", [SAM]) }, lines: { one_liner: "", week_sentence: "" }, hasPhoto: false, hasSong: false })).toBe(3);
   });
 
   it("'who' accepts any number of people, or 'nobody', never both", () => {

@@ -2,10 +2,11 @@
 
 import { requireSession } from "@/lib/auth/require-session";
 import { entryDateFor, getAppTimeZone, isSunday, isValidDate } from "@/lib/day";
-import { addPerson, removePhoto, saveAnswer, saveLine, savePhoto } from "@/lib/entries";
+import { addPerson, removePhoto, saveAnswer, saveLine, savePhoto, saveSong } from "@/lib/entries";
 import type { Person } from "@/lib/people";
 import { isJpeg, MAX_PHOTO_BYTES } from "@/lib/photos";
 import { cleanAnswer, cleanLine, type Answer } from "@/lib/questions";
+import { cleanSong } from "@/lib/songs";
 
 // Called by the check-in after each change (debounced). Throws on bad input or a failed save,
 // which the check-in shows as "Couldn't save".
@@ -44,6 +45,13 @@ export async function removePhotoAction(entryDate: string): Promise<void> {
   await requireSession();
   checkEntryDate(entryDate);
   await removePhoto(entryDate);
+}
+
+// The song of the day, picked from search results, or null to clear it.
+export async function saveSongAction(entryDate: string, song: unknown): Promise<void> {
+  await requireSession();
+  checkEntryDate(entryDate);
+  await saveSong(entryDate, song === null ? null : cleanSong(song));
 }
 
 // "+ someone new": adds the person (or finds them, if the name already exists) and returns them.
