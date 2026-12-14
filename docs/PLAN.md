@@ -204,7 +204,7 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
   **Test it:** an iPhone photo uploads in a few seconds on mobile data and shows
   correctly; removing it deletes the file from storage.
 
-- [ ] **14. Song search.** Spotify developer app (client ID + secret in env).
+- [x] **14. Song search.** Spotify developer app (client ID + secret in env).
   Route handler `/api/songs/search?q=` gets an app-only token (Client
   Credentials, cached until it expires) and returns the top ~8 tracks. The
   check-in has a song field: type → debounced results with album art → tap to
