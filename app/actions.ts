@@ -2,7 +2,16 @@
 
 import { requireSession } from "@/lib/auth/require-session";
 import { entryDateFor, getAppTimeZone, isSunday, isValidDate } from "@/lib/day";
-import { addPerson, removePhoto, saveAnswer, saveLine, savePhoto, saveSong } from "@/lib/entries";
+import {
+  addPerson,
+  getHistory,
+  removePhoto,
+  saveAnswer,
+  saveLine,
+  savePhoto,
+  saveSong,
+  type HistoryDay,
+} from "@/lib/entries";
 import type { Person } from "@/lib/people";
 import { isJpeg, MAX_PHOTO_BYTES } from "@/lib/photos";
 import { cleanAnswer, cleanLine, type Answer } from "@/lib/questions";
@@ -52,6 +61,13 @@ export async function saveSongAction(entryDate: string, song: unknown): Promise<
   await requireSession();
   checkEntryDate(entryDate);
   await saveSong(entryDate, song === null ? null : cleanSong(song));
+}
+
+// History's "Load more": the page of days before `before`.
+export async function loadHistoryAction(before: string): Promise<{ days: HistoryDay[]; hasMore: boolean }> {
+  await requireSession();
+  if (!isValidDate(before)) throw new Error(`Invalid date: ${before}`);
+  return getHistory(before);
 }
 
 // "+ someone new": adds the person (or finds them, if the name already exists) and returns them.

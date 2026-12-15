@@ -31,6 +31,20 @@ export function isSunday(date: string): boolean {
   return toUtcMidnight(date).getUTCDay() === 0;
 }
 
+// How a day is labelled in History: "Today", "Yesterday", "Mon, Dec 14", or with the year
+// ("Sat, Jan 1, 2000") when it isn't this year. `today` is today's entry date.
+export function formatDay(date: string, today: string): string {
+  if (date === today) return "Today";
+  if (date === previousDay(today)) return "Yesterday";
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC", // the date is already a calendar day; don't let a timezone shift it
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    ...(date.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }),
+  }).format(toUtcMidnight(date));
+}
+
 export function getAppTimeZone(): string {
   const timeZone = process.env.APP_TIMEZONE;
   if (!timeZone) {

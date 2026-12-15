@@ -1,21 +1,14 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { CheckIn } from "./check-in";
-import { logout } from "./login/actions";
+import { AppHeader } from "./app-header";
 import { entryDateFor, getAppTimeZone, isSunday } from "@/lib/day";
 import { getEntry, getPeople, photoUrl } from "@/lib/entries";
 
 export default function Home() {
   return (
-    <main className="check-in">
-      <header className="check-in-header">
-        <h1 className="check-in-title">Today</h1>
-        <form action={logout}>
-          <button type="submit" className="link-button">
-            Log out
-          </button>
-        </form>
-      </header>
+    <main className="page">
+      <AppHeader current="today" />
       <Suspense fallback={<p className="loading">Loading…</p>}>
         <TodaysCheckIn />
       </Suspense>

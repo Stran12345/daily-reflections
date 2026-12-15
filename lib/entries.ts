@@ -5,7 +5,16 @@ import { db } from "./db";
 import { cleanName, type Person } from "./people";
 import { PHOTO_BUCKET, PHOTO_URL_SECONDS, photoPath } from "./photos";
 import type { Song } from "./songs";
-import { EMPTY_LINES, type Answers, type LineKey, type Lines, type QuestionKey } from "./questions";
+import {
+  answerLabels,
+  EMPTY_ANSWER,
+  EMPTY_LINES,
+  QUESTIONS,
+  type Answers,
+  type LineKey,
+  type Lines,
+  type QuestionKey,
+} from "./questions";
 
 type AnswerRow = { question_key: QuestionKey; selected: string[]; other_text: string | null; note: string | null };
 type EntryRow = {
@@ -55,6 +64,60 @@ export async function getEntry(
         }
       : null,
   };
+}
+
+// One row of the History list.
+export type HistoryDay = {
+  date: string;
+  dayType: string | null; // e.g. "fun", or the "Other" text
+  song: { title: string; artist: string; imageUrl: string | null } | null;
+  photoUrl: string | null;
+  oneLiner: string | null;
+};
+
+export const HISTORY_PAGE_SIZE = 20;
+
+// Days with an entry, newest first, HISTORY_PAGE_SIZE at a time: pass the last date shown as
+// `before` for the next page. Missed days simply have no entry, so they never appear.
+export async function getHistory(before: string | null): Promise<{ days: HistoryDay[]; hasMore: boolean }> {
+  let query = db()
+    .from("entries")
+    .select(
+      "entry_date, one_liner, photo_path, song_title, song_artist, song_image_url, answers(question_key, selected, other_text)",
+    )
+    .eq("answers.question_key", "day_type")
+    .order("entry_date", { ascending: false })
+    .limit(HISTORY_PAGE_SIZE + 1); // one extra, to know if there's more
+  if (before) query = query.lt("entry_date", before);
+
+  const { data, error } = await query;
+  if (error) throw new Error(`Loading history: ${error.message}`);
+  const rows = data.slice(0, HISTORY_PAGE_SIZE);
+
+  // All the page's photos in one call.
+  const paths = rows.map((row) => row.photo_path).filter((path): path is string => !!path);
+  const urls = new Map<string, string>();
+  if (paths.length > 0) {
+    const signed = await db().storage.from(PHOTO_BUCKET).createSignedUrls(paths, PHOTO_URL_SECONDS);
+    if (signed.error) throw new Error(`Showing photos: ${signed.error.message}`);
+    for (const item of signed.data) if (item.path && item.signedUrl) urls.set(item.path, item.signedUrl);
+  }
+
+  const dayTypeQuestion = QUESTIONS.find((q) => q.key === "day_type")!;
+  const days = rows.map((row): HistoryDay => {
+    const answer = row.answers[0];
+    const labels = answer
+      ? answerLabels(dayTypeQuestion, { ...EMPTY_ANSWER, selected: answer.selected, other: answer.other_text ?? "" })
+      : [];
+    return {
+      date: row.entry_date,
+      dayType: labels[0] ?? null,
+      song: row.song_title ? { title: row.song_title, artist: row.song_artist ?? "", imageUrl: row.song_image_url } : null,
+      photoUrl: row.photo_path ? (urls.get(row.photo_path) ?? null) : null,
+      oneLiner: row.one_liner,
+    };
+  });
+  return { days, hasMore: data.length > HISTORY_PAGE_SIZE };
 }
 
 // Everyone I've named, most-seen first (then A–Z), so the usual people are the first chips.

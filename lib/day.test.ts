@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { entryDateFor, getAppTimeZone, isSunday, isValidDate } from "./day";
+import { entryDateFor, formatDay, getAppTimeZone, isSunday, isValidDate } from "./day";
 
 const CHICAGO = "America/Chicago";
 // Times below are written as UTC instants; the comment gives the Chicago wall-clock time.
@@ -93,5 +93,26 @@ describe("isValidDate", () => {
     for (const date of ["2026-02-30", "2027-02-29", "2026-13-01", "2026-12-6", "12/06/2026", "", "2026-12-06T00:00"]) {
       expect(isValidDate(date), date).toBe(false);
     }
+  });
+});
+
+describe("formatDay", () => {
+  const today = "2026-12-15";
+
+  it("says Today and Yesterday", () => {
+    expect(formatDay("2026-12-15", today)).toBe("Today");
+    expect(formatDay("2026-12-14", today)).toBe("Yesterday");
+  });
+
+  it("shows weekday, month and day this year", () => {
+    expect(formatDay("2026-12-11", today)).toBe("Fri, Dec 11");
+  });
+
+  it("adds the year for other years", () => {
+    expect(formatDay("2000-01-01", today)).toBe("Sat, Jan 1, 2000");
+  });
+
+  it("Yesterday works across a year boundary", () => {
+    expect(formatDay("2026-12-31", "2027-01-01")).toBe("Yesterday");
   });
 });

@@ -217,7 +217,9 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
 
 - [ ] **15. History list.** `/history`: past days, newest first. Each row shows
   date, day-type chip, song, photo thumbnail and one-liner. Missed days are not
-  shown or counted. Paginate or load more.
+  shown or counted. Paginate or load more. (Built: 20 days a page with a "Load
+  more" button; Today / History tabs in the header; `npm run seed-history`
+  adds sample days in January 2000, `-- --remove` deletes them.)
   **Test it:** with a week of entries (seed script is fine), the list is
   readable on my phone and scrolls smoothly.
 
