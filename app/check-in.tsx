@@ -39,7 +39,7 @@ import {
 const SAVE_DELAY_MS = 500;
 
 type SaveStatus = "idle" | "saving" | "saved" | "error";
-const PHOTO_PROMPT = "A photo from today?";
+const PHOTO_PROMPT = "Photo of the day?";
 const SONG_PROMPT = "Song of the day?";
 const SEARCH_DELAY_MS = 300; // wait for a pause in typing before searching
 
@@ -53,6 +53,8 @@ export function CheckIn({
   initialPhotoUrl,
   initialSong,
   initialPeople,
+  summaryTitle,
+  openOnSummary = false,
 }: {
   entryDate: string;
   sunday: boolean;
@@ -61,6 +63,8 @@ export function CheckIn({
   initialPhotoUrl: string | null;
   initialSong: Song | null;
   initialPeople: Person[];
+  summaryTitle: string; // "That's today", "That was Sun, Dec 13"
+  openOnSummary?: boolean; // past days open as a day view; tonight resumes where I left off
 }) {
   const cards = checkInCards(sunday);
   const [answers, setAnswers] = useState<Answers>(initialAnswers);
@@ -69,12 +73,14 @@ export function CheckIn({
   const photo = usePhoto(entryDate, initialPhotoUrl);
   const song = useSong(entryDate, initialSong);
   const [index, setIndex] = useState(() =>
-    startingCard(cards, {
-      answers: initialAnswers,
-      lines: initialLines,
-      hasPhoto: initialPhotoUrl !== null,
-      hasSong: initialSong !== null,
-    }),
+    openOnSummary
+      ? cards.length
+      : startingCard(cards, {
+          answers: initialAnswers,
+          lines: initialLines,
+          hasPhoto: initialPhotoUrl !== null,
+          hasSong: initialSong !== null,
+        }),
   );
   const [direction, setDirection] = useState<"forward" | "back">("forward");
   const save = useAutosave(entryDate, answers, lines);
@@ -127,6 +133,7 @@ export function CheckIn({
       <div key={index} className="card" data-direction={direction}>
         {!card ? (
           <SummaryCard
+            title={summaryTitle}
             cards={cards}
             answers={answers}
             lines={lines}
@@ -406,7 +413,7 @@ function usePhoto(entryDate: string, initialUrl: string | null) {
   }
 
   async function remove() {
-    if (!window.confirm("Remove today's photo?")) return;
+    if (!window.confirm("Remove this photo?")) return;
     setBusy("removing");
     setError("");
     try {
@@ -469,7 +476,7 @@ function PhotoCard({ count, photo }: { count: string; photo: ReturnType<typeof u
         <>
           <div className="photo-frame" data-busy={photo.busy !== "" || undefined}>
             {/* eslint-disable-next-line @next/next/no-img-element -- a signed URL or local preview */}
-            <img className="photo" src={photo.shown} alt="Today's photo" />
+            <img className="photo" src={photo.shown} alt="The day's photo" />
             {photo.busy && <p className="photo-busy">{photo.busy === "uploading" ? "Uploading…" : "Removing…"}</p>}
           </div>
           <div className="photo-actions">
@@ -698,6 +705,7 @@ function AddPerson({ onAdd, small = false }: { onAdd: (name: string) => Promise<
 }
 
 function SummaryCard({
+  title,
   cards,
   answers,
   lines,
@@ -706,6 +714,7 @@ function SummaryCard({
   people,
   onEdit,
 }: {
+  title: string;
   cards: Card[];
   answers: Answers;
   lines: Lines;
@@ -716,7 +725,7 @@ function SummaryCard({
 }) {
   return (
     <section className="summary">
-      <h2 className="question-prompt">That&apos;s today</h2>
+      <h2 className="question-prompt">{title}</h2>
       <p className="question-hint">Tap anything to change it.</p>
       <ul className="summary-list">
         {cards.map((card, i) => {
@@ -727,7 +736,7 @@ function SummaryCard({
                   <span className="summary-prompt">Photo</span>
                   {photoUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element -- a signed URL or local preview
-                    <img className="summary-photo" src={photoUrl} alt="Today's photo" />
+                    <img className="summary-photo" src={photoUrl} alt="The day's photo" />
                   ) : (
                     <span className="summary-answer summary-empty">skipped</span>
                   )}

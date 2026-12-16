@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { loadHistoryAction } from "../actions";
 import { formatDay } from "@/lib/day";
 import type { HistoryDay } from "@/lib/entries";
@@ -38,28 +39,31 @@ export function HistoryList({
     <>
       <ul className="history">
         {days.map((day) => (
-          <li key={day.date} className="history-day">
-            <div className="history-text">
-              <p className="history-date">
-                {formatDay(day.date, today)}
-                {day.dayType && <span className="history-chip">{day.dayType}</span>}
-              </p>
-              {day.song && (
-                <p className="history-song">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- album art from Spotify */}
-                  {day.song.imageUrl && <img className="history-song-cover" src={day.song.imageUrl} alt="" loading="lazy" />}
-                  <span className="history-song-text">
-                    {day.song.title}
-                    {day.song.artist && <span className="history-muted"> · {day.song.artist}</span>}
-                  </span>
+          <li key={day.date}>
+            {/* Today's entry opens on Today; past days on their own page. */}
+            <Link href={day.date === today ? "/" : `/day/${day.date}`} className="history-day">
+              <div className="history-text">
+                <p className="history-date">
+                  {formatDay(day.date, today)}
+                  {day.dayType && <span className="history-chip">{day.dayType}</span>}
                 </p>
+                {day.song && (
+                  <p className="history-song">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- album art from Spotify */}
+                    {day.song.imageUrl && <img className="history-song-cover" src={day.song.imageUrl} alt="" loading="lazy" />}
+                    <span className="history-song-text">
+                      {day.song.title}
+                      {day.song.artist && <span className="history-muted"> · {day.song.artist}</span>}
+                    </span>
+                  </p>
+                )}
+                {day.line && <p className="history-line">{day.line}</p>}
+              </div>
+              {day.photoUrl && (
+                // eslint-disable-next-line @next/next/no-img-element -- a signed URL from the private bucket
+                <img className="history-photo" src={day.photoUrl} alt="" loading="lazy" />
               )}
-              {day.line && <p className="history-line">{day.line}</p>}
-            </div>
-            {day.photoUrl && (
-              // eslint-disable-next-line @next/next/no-img-element -- a signed URL from the private bucket
-              <img className="history-photo" src={day.photoUrl} alt="" loading="lazy" />
-            )}
+            </Link>
           </li>
         ))}
       </ul>
