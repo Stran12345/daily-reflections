@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   answerLabels,
   checkInCards,
+  historyLine,
   cleanAnswer,
   cleanLine,
   isAnswered,
@@ -251,3 +252,24 @@ describe("people in answers", () => {
     expect(answerLabels(highlight, a(["person"]), PEOPLE)).toEqual(["a person"]);
   });
 });
+
+describe("historyLine", () => {
+  const n = (questionKey: string, note: string | null) => ({ questionKey, note });
+
+  it("shows the one-liner when there is one", () => {
+    expect(historyLine(" ramen night ", [n("day_type", "long day")])).toBe("ramen night");
+  });
+
+  it("otherwise shows the first note in question order, not save order", () => {
+    expect(historyLine(null, [n("highlight", "got chinese"), n("time_spent", "  library all day ")])).toBe("library all day");
+  });
+
+  it("skips empty notes and blank one-liners", () => {
+    expect(historyLine("  ", [n("day_type", "  "), n("who", null), n("tomorrow", "exam")])).toBe("exam");
+  });
+
+  it("is null when there's nothing to show", () => {
+    expect(historyLine(null, [])).toBeNull();
+  });
+});
+

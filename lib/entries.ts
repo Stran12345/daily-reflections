@@ -9,6 +9,7 @@ import {
   answerLabels,
   EMPTY_ANSWER,
   EMPTY_LINES,
+  historyLine,
   QUESTIONS,
   type Answers,
   type LineKey,
@@ -72,7 +73,7 @@ export type HistoryDay = {
   dayType: string | null; // e.g. "fun", or the "Other" text
   song: { title: string; artist: string; imageUrl: string | null } | null;
   photoUrl: string | null;
-  oneLiner: string | null;
+  line: string | null; // the one-liner, or else the first note
 };
 
 export const HISTORY_PAGE_SIZE = 20;
@@ -83,9 +84,8 @@ export async function getHistory(before: string | null): Promise<{ days: History
   let query = db()
     .from("entries")
     .select(
-      "entry_date, one_liner, photo_path, song_title, song_artist, song_image_url, answers(question_key, selected, other_text)",
+      "entry_date, one_liner, photo_path, song_title, song_artist, song_image_url, answers(question_key, selected, other_text, note)",
     )
-    .eq("answers.question_key", "day_type")
     .order("entry_date", { ascending: false })
     .limit(HISTORY_PAGE_SIZE + 1); // one extra, to know if there's more
   if (before) query = query.lt("entry_date", before);
@@ -105,7 +105,7 @@ export async function getHistory(before: string | null): Promise<{ days: History
 
   const dayTypeQuestion = QUESTIONS.find((q) => q.key === "day_type")!;
   const days = rows.map((row): HistoryDay => {
-    const answer = row.answers[0];
+    const answer = row.answers.find((a) => a.question_key === "day_type");
     const labels = answer
       ? answerLabels(dayTypeQuestion, { ...EMPTY_ANSWER, selected: answer.selected, other: answer.other_text ?? "" })
       : [];
@@ -114,7 +114,10 @@ export async function getHistory(before: string | null): Promise<{ days: History
       dayType: labels[0] ?? null,
       song: row.song_title ? { title: row.song_title, artist: row.song_artist ?? "", imageUrl: row.song_image_url } : null,
       photoUrl: row.photo_path ? (urls.get(row.photo_path) ?? null) : null,
-      oneLiner: row.one_liner,
+      line: historyLine(
+        row.one_liner,
+        row.answers.map((a) => ({ questionKey: a.question_key, note: a.note })),
+      ),
     };
   });
   return { days, hasMore: data.length > HISTORY_PAGE_SIZE };

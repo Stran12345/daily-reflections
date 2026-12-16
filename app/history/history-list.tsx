@@ -54,7 +54,7 @@ export function HistoryList({
                   </span>
                 </p>
               )}
-              {day.oneLiner && <p className="history-line">{day.oneLiner}</p>}
+              {day.line && <p className="history-line">{day.line}</p>}
             </div>
             {day.photoUrl && (
               // eslint-disable-next-line @next/next/no-img-element -- a signed URL from the private bucket

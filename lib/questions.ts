@@ -176,6 +176,17 @@ export function cleanAnswer(
   return { questionKey: question.key, selected, otherText, note, people };
 }
 
+// The line History shows under a day: the one-liner, or if there isn't one, the first note in
+// question order. Null when there's neither.
+export function historyLine(oneLiner: string | null, notes: { questionKey: string; note: string | null }[]): string | null {
+  if (oneLiner?.trim()) return oneLiner.trim();
+  for (const question of QUESTIONS) {
+    const note = notes.find((n) => n.questionKey === question.key)?.note?.trim();
+    if (note) return note;
+  }
+  return null;
+}
+
 // Free-text lines after the tap questions, saved on the day's entry.
 export type LineKey = "week_sentence" | "one_liner";
 export type Lines = Record<LineKey, string>;
