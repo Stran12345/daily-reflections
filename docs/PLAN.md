@@ -215,7 +215,7 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
 
 #### History
 
-- [ ] **15. History list.** `/history`: past days, newest first. Each row shows
+- [x] **15. History list.** `/history`: past days, newest first. Each row shows
   date, day-type chip, song, photo thumbnail and one-liner (or, without one,
   the first note in question order: `historyLine`). Missed days are not
   shown or counted. Paginate or load more. (Built: 20 days a page with a "Load
