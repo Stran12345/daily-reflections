@@ -225,7 +225,7 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
   **Test it:** with a week of entries (seed script is fine), the list is
   readable on my phone and scrolls smoothly.
 
-- [ ] **16. Day detail and editing past days.** Tap a day to see the full entry
+- [x] **16. Day detail and editing past days.** Tap a day to see the full entry
   and edit it with the same check-in form. (Built: `/day/[date]` opens on the
   day's summary, "That was Sun, Dec 13"; tapping a row edits that card. Today
   and past days share `DayCheckIn`. Today's date redirects to `/`; future or
