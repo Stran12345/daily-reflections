@@ -6,13 +6,15 @@ import { loadHistoryAction } from "../actions";
 import { formatDay } from "@/lib/day";
 import type { HistoryDay } from "@/lib/entries";
 
-// Past days, newest first, with "Load more" for older ones.
+// Past days, newest first (only those with `tag`, if set), with "Load more" for older ones.
 export function HistoryList({
   today,
+  tag,
   initialDays,
   initialHasMore,
 }: {
   today: string;
+  tag: string | null;
   initialDays: HistoryDay[];
   initialHasMore: boolean;
 }) {
@@ -25,7 +27,7 @@ export function HistoryList({
     setLoading(true);
     setError("");
     try {
-      const page = await loadHistoryAction(days.at(-1)!.date);
+      const page = await loadHistoryAction(days.at(-1)!.date, tag);
       setDays((current) => [...current, ...page.days]);
       setHasMore(page.hasMore);
     } catch {

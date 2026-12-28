@@ -5,6 +5,7 @@ import { db } from "./db";
 import { cleanName, type Person } from "./people";
 import { PHOTO_BUCKET, PHOTO_URL_SECONDS, photoPath } from "./photos";
 import type { Song } from "./songs";
+import type { Tag } from "./tags";
 import {
   answerLabels,
   EMPTY_ANSWER,
@@ -78,17 +79,43 @@ export type HistoryDay = {
 
 export const HISTORY_PAGE_SIZE = 20;
 
+type HistoryRow = {
+  entry_date: string;
+  one_liner: string | null;
+  photo_path: string | null;
+  song_title: string | null;
+  song_artist: string | null;
+  song_image_url: string | null;
+  answers: { question_key: QuestionKey; selected: string[]; other_text: string | null; note: string | null }[];
+};
+
 // Days with an entry, newest first, HISTORY_PAGE_SIZE at a time: pass the last date shown as
 // `before` for the next page. Missed days simply have no entry, so they never appear.
-export async function getHistory(before: string | null): Promise<{ days: HistoryDay[]; hasMore: boolean }> {
+// With a tag, only days that have it. The tag is matched through a second, inner-joined copy of
+// the answers (or people), so each day still comes back with all its answers.
+export async function getHistory(
+  before: string | null,
+  tag: Tag | null = null,
+): Promise<{ days: HistoryDay[]; hasMore: boolean }> {
+  const columns =
+    "entry_date, one_liner, photo_path, song_title, song_artist, song_image_url, answers(question_key, selected, other_text, note)";
+  const match =
+    tag?.kind === "option"
+      ? ", tag_match:answers!inner(question_key, selected)"
+      : tag?.kind === "person"
+        ? ", tag_match:entry_people!inner(person_id)"
+        : "";
   let query = db()
     .from("entries")
-    .select(
-      "entry_date, one_liner, photo_path, song_title, song_artist, song_image_url, answers(question_key, selected, other_text, note)",
-    )
+    .select<string, HistoryRow>(columns + match)
     .order("entry_date", { ascending: false })
     .limit(HISTORY_PAGE_SIZE + 1); // one extra, to know if there's more
   if (before) query = query.lt("entry_date", before);
+  if (tag?.kind === "option") {
+    // selected @> '{gym}': uses the GIN index on answers.selected.
+    query = query.eq("tag_match.question_key", tag.questionKey).contains("tag_match.selected", [tag.optionKey]);
+  }
+  if (tag?.kind === "person") query = query.eq("tag_match.person_id", tag.personId);
 
   const { data, error } = await query;
   if (error) throw new Error(`Loading history: ${error.message}`);

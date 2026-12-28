@@ -16,6 +16,7 @@ import type { Person } from "@/lib/people";
 import { isJpeg, MAX_PHOTO_BYTES } from "@/lib/photos";
 import { cleanAnswer, cleanLine, type Answer } from "@/lib/questions";
 import { cleanSong } from "@/lib/songs";
+import { parseTag } from "@/lib/tags";
 
 // Called by the check-in after each change (debounced). Throws on bad input or a failed save,
 // which the check-in shows as "Couldn't save".
@@ -63,11 +64,14 @@ export async function saveSongAction(entryDate: string, song: unknown): Promise<
   await saveSong(entryDate, song === null ? null : cleanSong(song));
 }
 
-// History's "Load more": the page of days before `before`.
-export async function loadHistoryAction(before: string): Promise<{ days: HistoryDay[]; hasMore: boolean }> {
+// History's "Load more": the page of days before `before`, with the same tag filter.
+export async function loadHistoryAction(
+  before: string,
+  tag: string | null,
+): Promise<{ days: HistoryDay[]; hasMore: boolean }> {
   await requireSession();
   if (!isValidDate(before)) throw new Error(`Invalid date: ${before}`);
-  return getHistory(before);
+  return getHistory(before, parseTag(tag));
 }
 
 // "+ someone new": adds the person (or finds them, if the name already exists) and returns them.

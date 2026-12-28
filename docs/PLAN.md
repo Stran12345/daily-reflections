@@ -234,7 +234,10 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
 
 - [ ] **17. Tag filters.** Filter chips on `/history` built from the option
   keys and people. Picking a tag shows only matching days (GIN index query).
-  Filter is in the URL so it survives reload.
+  Filter is in the URL so it survives reload. (Built: one tag at a time,
+  `?tag=time_spent.gym` or `?tag=who.<person id>`; a "Filter by tag" panel
+  groups every tag under its question; the active tag shows as a chip with ✕.
+  Parsing and labels are pure and tested in `lib/tags.ts`.)
   **Test it:** "gym" shows exactly my gym days; a person filter shows the days I
   saw them; clearing the filter shows everything.
 

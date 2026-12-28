@@ -706,3 +706,70 @@ a {
   font-weight: 700;
 }
 
+/* History's tag filter */
+.filter {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.filter-active {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.filter-group {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.filter-toggle {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+}
+
+.filter-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.filter-toggle::after {
+  content: " ▾";
+  white-space: pre;
+}
+
+.filter-panel[open] .filter-toggle::after {
+  content: " ▴";
+}
+
+.filter-panel[open] {
+  padding-bottom: 4px;
+}
+
+.filter-section {
+  margin-top: 12px;
+}
+
+.filter-section .chips {
+  margin-top: 6px;
+}
+
+/* Chips that are links (the filter tags) */
+.chip-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  background: var(--surface);
+}
+
+.chip-link[aria-current="true"] {
+  color: var(--background);
+  background: var(--accent);
+  font-weight: 600;
+}
+
