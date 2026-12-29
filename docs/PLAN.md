@@ -232,7 +232,7 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
   invalid dates are not found.)
   **Test it:** edit last Tuesday's note → it saves to Tuesday, not today.
 
-- [ ] **17. Tag filters.** Filter chips on `/history` built from the option
+- [x] **17. Tag filters.** Filter chips on `/history` built from the option
   keys and people. Picking a tag shows only matching days (GIN index query).
   Filter is in the URL so it survives reload. (Built: one tag at a time,
   `?tag=time_spent.gym` or `?tag=who.<person id>`; a "Filter by tag" panel
