@@ -245,7 +245,7 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
 
 ### Version 2
 
-- [ ] **18. Stats functions + tests.** `lib/stats/`: pure functions taking
+- [x] **18. Stats functions + tests.** `lib/stats/`: pure functions taking
   entries for a date range and returning: day-type per day, energy per day,
   time-spent counts, songs of my days, photo list, one-liners and week
   sentences, people seen (most days first) and highlight people with their
