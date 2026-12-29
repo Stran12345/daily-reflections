@@ -1,13 +1,15 @@
-// Tags for filtering History: any option picked on the tap questions (except "nobody really"),
-// and any person from "Who you saw". Free "Other" text is not a tag. Pure, so the page and
-// the server share it.
+// Tags for filtering History: any person from "Who you saw", and any option picked on "Most of
+// the day went to" or "Highlight was". Day type, energy and tomorrow aren't tags (decided
+// 2026-12-29), nor is "nobody really" or free "Other" text. Pure, so the page and the server
+// share it.
 import { isPersonId, type Person } from "./people";
 import { QUESTIONS, type Question, type QuestionKey } from "./questions";
 
 export type Tag = { kind: "option"; questionKey: QuestionKey; optionKey: string } | { kind: "person"; personId: string };
 
 // The questions whose options are tags, in check-in order. People come from "who".
-export const TAG_QUESTIONS: Question[] = QUESTIONS.filter((q) => q.key !== "who");
+const TAG_QUESTION_KEYS: QuestionKey[] = ["time_spent", "highlight"];
+export const TAG_QUESTIONS: Question[] = QUESTIONS.filter((q) => TAG_QUESTION_KEYS.includes(q.key));
 
 // In the URL a tag is "question.option" (time_spent.gym) or "who.<person id>".
 export function tagParam(tag: Tag): string {

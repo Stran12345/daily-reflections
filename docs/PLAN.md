@@ -24,7 +24,7 @@ this section and the schema below.
 | **"Other"** | Only on Q1, Q2 and Q5. Q4 (Energy) and Q6 (Tomorrow) have none, and Q3 uses "+ someone new" instead. All six get "add a note". |
 | **Who you saw (Q3)** | Multi-select chips: each person I've named before, plus "nobody really", plus "+ someone new". A new name becomes a chip immediately. "nobody really" and people are mutually exclusive. |
 | **Highlight person (Q5)** | Tapping "a person" reveals my people chips; picking one is optional (stored as `entries.highlight_person_id`). |
-| **Tags** | A tag is any selected option on Q1, Q2, Q4, Q5, Q6 and any person from Q3. Free "Other" text is not a tag until it becomes a learned option (V2). |
+| **Tags** | A tag is any selected option on Q2 (time spent) and Q5 (highlight), and any person from Q3. Day type, energy and tomorrow are not tags (decided 2026-12-29: not useful as filters). Free "Other" text is not a tag until it becomes a learned option (V2). |
 | **Song of the day** | No automatic suggestion and no Spotify login. I search and pick. Search runs through a server route (`/api/songs/search`, ~300ms after I stop typing; a newer search cancels an older one) that calls Spotify's search API with an app-only token (Client Credentials flow: just a client ID and secret, `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET`). The token is cached until a minute before it expires. Picking saves straight away through a server action, which checks the track ID and that the cover art is from Spotify. The 300px cover is stored; results show the 64px one. |
 | **Login** | One password stored as a scrypt hash in an env var (`APP_PASSWORD_HASH`). Logging in sets a one-year httpOnly cookie signed with `SESSION_SECRET` (no session table). `proxy.ts` (Next.js 16's renamed middleware) protects every route except `/login` and the icons/manifest. Server actions that touch data must also check the cookie themselves, not rely on the proxy alone. |
 | **Database access** | All reads and writes go through server code (Server Actions / Route Handlers) using the Supabase secret key (`SUPABASE_SECRET_KEY`, the service role), which never reaches the browser. RLS is enabled on every table with no policies, so the publishable (public) key can't read or write anything. |
@@ -236,7 +236,7 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
   keys and people. Picking a tag shows only matching days (GIN index query).
   Filter is in the URL so it survives reload. (Built: one tag at a time,
   `?tag=time_spent.gym` or `?tag=who.<person id>`; a "Filter by tag" panel
-  groups every tag under its question; the active tag shows as a chip with ✕.
+  groups the tags under their question (people, time spent, highlight); the active tag shows as a chip with ✕.
   Parsing and labels are pure and tested in `lib/tags.ts`.)
   **Test it:** "gym" shows exactly my gym days; a person filter shows the days I
   saw them; clearing the filter shows everything.
