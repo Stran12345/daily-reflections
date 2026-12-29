@@ -948,23 +948,11 @@ span.wrapped-arrow {
 }
 
 /* Charts */
+/* Static: taps go straight through (no tooltips, no highlight, no focus ring). */
 .chart {
   margin: 0 -4px;
-}
-
-.chart-tip {
-  padding: 6px 10px;
-  display: flex;
-  flex-direction: column;
-  font-size: 13px;
-  color: var(--muted);
-  background: var(--background);
-  border-radius: 8px;
-}
-
-.chart-tip strong {
-  font-size: 15px;
-  color: var(--foreground);
+  pointer-events: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* People of my days: a dot per day of the week */

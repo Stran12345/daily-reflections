@@ -264,7 +264,9 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
   Previous/next week navigation. Sections with no data are hidden, never shown
   as "0". A third header tab, **Wrapped** (decided 2026-12-29), opens the
   current week so far; the Week / Month switch arrives with step 20's page.
-  Charts are one series in violet `#9887ef` (validated on the card surface).
+  Charts are one series in violet `#9887ef` (validated on the card surface),
+  and static: no tooltips or tap highlights, every value printed on the chart
+  (decided 2026-12-29).
   A Sunday week sentence shows at the top as "In one sentence". Nothing pops up on a schedule: Wrapped is only
   there when I open it.
   **Test it:** last week's Wrapped matches what I remember entering.
