@@ -254,15 +254,18 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
   **Test it:** `npm test` passes.
 
 - [ ] **19. Weekly Wrapped.** `/wrapped/week/[date]`: songs of my days, photo
-  reel, how my days felt (a strip of days coloured by day type, plus an energy
-  line chart in Recharts), how I spent my days (bar chart), people of my days
+  reel, how my days felt (a strip of days showing each day type as an emoji
+  with its word: 😌 chill, 😤 grindy, 🎉 fun, 😫 stressful, 😐 meh, ✏️ Other;
+  decided 2026-12-29 because five colours can't be told apart on the dark
+  background; plus an energy line chart in Recharts), how I spent my days (bar chart), people of my days
   (who I saw, most days first, with a dot per day of the week; then "★
   Highlights": who was the highlight and on which days; decided 2026-12-29),
   one-liners.
   Previous/next week navigation. Sections with no data are hidden, never shown
   as "0". A third header tab, **Wrapped** (decided 2026-12-29), opens the
-  current week so far; a Week / Month switch at the top (Month links to step
-  20's page once it exists). Nothing pops up on a schedule: Wrapped is only
+  current week so far; the Week / Month switch arrives with step 20's page.
+  Charts are one series in violet `#9887ef` (validated on the card surface).
+  A Sunday week sentence shows at the top as "In one sentence". Nothing pops up on a schedule: Wrapped is only
   there when I open it.
   **Test it:** last week's Wrapped matches what I remember entering.
 

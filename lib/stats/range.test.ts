@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, datesIn, monthRange, weekOf } from "./range";
+import { addDays, datesIn, monthRange, rangeLabel, weekdayShort, weekOf } from "./range";
 
 describe("weekOf", () => {
   it("runs Monday to Sunday", () => {
@@ -53,3 +53,24 @@ describe("datesIn / addDays", () => {
     expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
   });
 });
+
+describe("rangeLabel", () => {
+  it("writes a week inside one month", () => {
+    expect(rangeLabel(weekOf("2026-12-16"))).toBe("Dec 14 – 20, 2026");
+  });
+
+  it("names both months when the week spans two", () => {
+    expect(rangeLabel(weekOf("2026-12-01"))).toBe("Nov 30 – Dec 6, 2026");
+  });
+
+  it("names both years when the week spans New Year", () => {
+    expect(rangeLabel(weekOf("2027-01-01"))).toBe("Dec 28, 2026 – Jan 3, 2027");
+  });
+});
+
+describe("weekdayShort", () => {
+  it("names the day of the week", () => {
+    expect(datesIn(weekOf("2026-12-16")).map(weekdayShort)).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
+  });
+});
+

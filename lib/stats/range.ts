@@ -33,3 +33,23 @@ export function datesIn(range: DateRange): string[] {
   for (let date = range.start; date <= range.end; date = addDays(date, 1)) dates.push(date);
   return dates;
 }
+
+// "Mon", "Tue", … for a date.
+export function weekdayShort(date: string): string {
+  return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short" }).format(toDate(date));
+}
+
+// A week's title: "Dec 14 – 20, 2026", "Nov 30 – Dec 6, 2026", or across a new year
+// "Dec 28, 2026 – Jan 3, 2027".
+export function rangeLabel(range: DateRange): string {
+  const part = (date: string, options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("en-US", { timeZone: "UTC", ...options }).format(toDate(date));
+  const [startYear, endYear] = [range.start.slice(0, 4), range.end.slice(0, 4)];
+  if (startYear !== endYear) {
+    return `${part(range.start, { month: "short", day: "numeric", year: "numeric" })} – ${part(range.end, { month: "short", day: "numeric", year: "numeric" })}`;
+  }
+  const sameMonth = range.start.slice(0, 7) === range.end.slice(0, 7);
+  const end = part(range.end, sameMonth ? { day: "numeric" } : { month: "short", day: "numeric" });
+  return `${part(range.start, { month: "short", day: "numeric" })} – ${end}, ${endYear}`;
+}
+

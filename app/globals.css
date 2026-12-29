@@ -138,14 +138,14 @@ a {
 
 .tabs {
   display: flex;
-  gap: 20px;
+  gap: 16px;
 }
 
 .tab {
   min-height: 44px;
   display: flex;
   align-items: center;
-  font-size: 22px;
+  font-size: 19px;
   font-weight: 700;
   color: var(--muted);
   text-decoration: none;
@@ -771,5 +771,238 @@ a {
   color: var(--background);
   background: var(--accent);
   font-weight: 600;
+}
+
+/* Wrapped */
+.wrapped-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wrapped-arrow {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  color: var(--foreground);
+  text-decoration: none;
+  background: var(--surface);
+  border-radius: 12px;
+}
+
+span.wrapped-arrow {
+  background: none;
+}
+
+.wrapped-title {
+  text-align: center;
+}
+
+.wrapped-title h1 {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.wrapped-title p {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.wrapped-section {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--surface);
+  border-radius: 16px;
+}
+
+.wrapped-heading {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.wrapped-subtitle {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.wrapped-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wrapped-song {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.wrapped-song .song-text {
+  flex: 1;
+}
+
+.wrapped-day {
+  flex: none;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.wrapped-quote {
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+.wrapped-line {
+  display: flex;
+  gap: 12px;
+  line-height: 1.4;
+}
+
+.wrapped-line .wrapped-day {
+  width: 32px;
+  padding-top: 1px;
+}
+
+/* Photo reel: swipe sideways */
+.wrapped-reel {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  margin: 0 -16px;
+  padding: 0 16px 4px;
+}
+
+.wrapped-reel figure {
+  flex: none;
+  scroll-snap-align: start;
+}
+
+.wrapped-reel img {
+  display: block;
+  height: 180px;
+  max-width: 260px;
+  object-fit: cover;
+  border-radius: 12px;
+}
+
+.wrapped-reel figcaption {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* Day strip: one cell per day, emoji plus its word */
+.day-strip {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+
+.day-strip li {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.day-strip-day {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.day-strip-emoji {
+  width: 100%;
+  aspect-ratio: 1;
+  max-width: 44px;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  background: var(--background);
+  border-radius: 10px;
+}
+
+.day-strip li[data-later] .day-strip-emoji {
+  background: none;
+  border: 1px dashed var(--background);
+}
+
+.day-strip-label {
+  max-width: 100%;
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Charts */
+.chart {
+  margin: 0 -4px;
+}
+
+.chart-tip {
+  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  color: var(--muted);
+  background: var(--background);
+  border-radius: 8px;
+}
+
+.chart-tip strong {
+  font-size: 15px;
+  color: var(--foreground);
+}
+
+/* People of my days: a dot per day of the week */
+.person-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.person-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.person-dots {
+  display: flex;
+  gap: 4px;
+}
+
+.person-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--background);
+}
+
+.person-dot[data-on] {
+  background: #9887ef;
+}
+
+.person-count {
+  width: 52px;
+  text-align: right;
+  font-size: 14px;
+  color: var(--muted);
 }
 

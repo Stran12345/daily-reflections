@@ -32,40 +32,64 @@ type EntryRow = {
   entry_people: { person_id: string }[];
 };
 
-// A day's tap answers, free-text lines, photo and song. A day with no entry is blank.
-export async function getEntry(
-  entryDate: string,
-): Promise<{ answers: Answers; lines: Lines; photoPath: string | null; song: Song | null }> {
-  const { data, error } = await db()
-    .from("entries")
-    .select(
-      "one_liner, week_sentence, photo_path, song_track_id, song_title, song_artist, song_image_url, highlight_person_id, answers(question_key, selected, other_text, note), entry_people(person_id)",
-    )
-    .eq("entry_date", entryDate)
-    .maybeSingle<EntryRow>();
-  if (error) throw new Error(`Loading ${entryDate}: ${error.message}`);
-  if (!data) return { answers: {}, lines: EMPTY_LINES, photoPath: null, song: null };
+// Everything about a day, in the shape the check-in and Wrapped use.
+export type DayData = { answers: Answers; lines: Lines; photoPath: string | null; song: Song | null };
 
+const DAY_COLUMNS =
+  "one_liner, week_sentence, photo_path, song_track_id, song_title, song_artist, song_image_url, highlight_person_id, answers(question_key, selected, other_text, note), entry_people(person_id)";
+
+function toDayData(row: EntryRow): DayData {
   const answers: Answers = {};
-  for (const row of data.answers) {
+  for (const answer of row.answers) {
     let people: string[] = [];
-    if (row.question_key === "who") people = data.entry_people.map((p) => p.person_id);
-    if (row.question_key === "highlight" && data.highlight_person_id) people = [data.highlight_person_id];
-    answers[row.question_key] = { selected: row.selected, other: row.other_text ?? "", note: row.note ?? "", people };
+    if (answer.question_key === "who") people = row.entry_people.map((p) => p.person_id);
+    if (answer.question_key === "highlight" && row.highlight_person_id) people = [row.highlight_person_id];
+    answers[answer.question_key] = {
+      selected: answer.selected,
+      other: answer.other_text ?? "",
+      note: answer.note ?? "",
+      people,
+    };
   }
   return {
     answers,
-    lines: { one_liner: data.one_liner ?? "", week_sentence: data.week_sentence ?? "" },
-    photoPath: data.photo_path,
-    song: data.song_track_id
-      ? {
-          trackId: data.song_track_id,
-          title: data.song_title ?? "",
-          artist: data.song_artist ?? "",
-          imageUrl: data.song_image_url,
-        }
+    lines: { one_liner: row.one_liner ?? "", week_sentence: row.week_sentence ?? "" },
+    photoPath: row.photo_path,
+    song: row.song_track_id
+      ? { trackId: row.song_track_id, title: row.song_title ?? "", artist: row.song_artist ?? "", imageUrl: row.song_image_url }
       : null,
   };
+}
+
+// A day's tap answers, free-text lines, photo and song. A day with no entry is blank.
+export async function getEntry(entryDate: string): Promise<DayData> {
+  const { data, error } = await db().from("entries").select(DAY_COLUMNS).eq("entry_date", entryDate).maybeSingle<EntryRow>();
+  if (error) throw new Error(`Loading ${entryDate}: ${error.message}`);
+  if (!data) return { answers: {}, lines: EMPTY_LINES, photoPath: null, song: null };
+  return toDayData(data);
+}
+
+// Every day with an entry from `start` to `end` (inclusive), oldest first: Wrapped's input.
+// A month is at most 31 rows, well under the database's 1,000-row page.
+export async function getDays(range: { start: string; end: string }): Promise<(DayData & { date: string })[]> {
+  const { data, error } = await db()
+    .from("entries")
+    .select<string, EntryRow & { entry_date: string }>(`entry_date, ${DAY_COLUMNS}`)
+    .gte("entry_date", range.start)
+    .lte("entry_date", range.end)
+    .order("entry_date");
+  if (error) throw new Error(`Loading ${range.start} to ${range.end}: ${error.message}`);
+  return data.map((row) => ({ date: row.entry_date, ...toDayData(row) }));
+}
+
+// Signed links for several photos at once (Wrapped's photo reel), keyed by path.
+export async function photoUrls(paths: string[]): Promise<Map<string, string>> {
+  const urls = new Map<string, string>();
+  if (paths.length === 0) return urls;
+  const signed = await db().storage.from(PHOTO_BUCKET).createSignedUrls(paths, PHOTO_URL_SECONDS);
+  if (signed.error) throw new Error(`Showing photos: ${signed.error.message}`);
+  for (const item of signed.data) if (item.path && item.signedUrl) urls.set(item.path, item.signedUrl);
+  return urls;
 }
 
 // One row of the History list.
@@ -122,13 +146,7 @@ export async function getHistory(
   const rows = data.slice(0, HISTORY_PAGE_SIZE);
 
   // All the page's photos in one call.
-  const paths = rows.map((row) => row.photo_path).filter((path): path is string => !!path);
-  const urls = new Map<string, string>();
-  if (paths.length > 0) {
-    const signed = await db().storage.from(PHOTO_BUCKET).createSignedUrls(paths, PHOTO_URL_SECONDS);
-    if (signed.error) throw new Error(`Showing photos: ${signed.error.message}`);
-    for (const item of signed.data) if (item.path && item.signedUrl) urls.set(item.path, item.signedUrl);
-  }
+  const urls = await photoUrls(rows.map((row) => row.photo_path).filter((path): path is string => !!path));
 
   const dayTypeQuestion = QUESTIONS.find((q) => q.key === "day_type")!;
   const days = rows.map((row): HistoryDay => {
