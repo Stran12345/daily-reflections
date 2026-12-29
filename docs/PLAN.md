@@ -260,9 +260,12 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
   **Test it:** last week's Wrapped matches what I remember entering.
 
 - [ ] **20. Monthly Wrapped.** Same for `/wrapped/month/[yyyy-mm]`, reusing the
-  week components. Songs of my days shows as an album-art grid.
+  week components. Songs of my days shows as an album-art grid. Also group
+  History by month: a header per month ("December 2026") that links to that
+  month's Wrapped (decided 2026-12-29). Grouping is a small pure function, unit
+  tested; "Load more" continues the open month without a duplicate header.
   **Test it:** this month's Wrapped looks right; a month with 3 entries still
-  looks good.
+  looks good; History shows month headers and each opens that month's Wrapped.
 
 - [ ] **21. "Other" becomes an option.** Migration for `learned_options`. When
   the same normalized "Other" text is saved a second time on Q1, Q2 or Q5,
