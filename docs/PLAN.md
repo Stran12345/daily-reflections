@@ -248,13 +248,17 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
 - [ ] **18. Stats functions + tests.** `lib/stats/`: pure functions taking
   entries for a date range and returning: day-type per day, energy per day,
   time-spent counts, songs of my days, photo list, one-liners and week
-  sentences, and highlight people. Full Vitest coverage, including empty ranges
-  and partial entries.
+  sentences, people seen (most days first) and highlight people with their
+  dates, plus week and month date ranges. Full Vitest coverage, including empty
+  ranges and partial entries.
   **Test it:** `npm test` passes.
 
 - [ ] **19. Weekly Wrapped.** `/wrapped/week/[date]`: songs of my days, photo
   reel, how my days felt (a strip of days coloured by day type, plus an energy
-  line chart in Recharts), how I spent my days (bar chart), one-liners.
+  line chart in Recharts), how I spent my days (bar chart), people of my days
+  (who I saw, most days first, with a dot per day of the week; then "★
+  Highlights": who was the highlight and on which days; decided 2026-12-29),
+  one-liners.
   Previous/next week navigation. Sections with no data are hidden, never shown
   as "0".
   **Test it:** last week's Wrapped matches what I remember entering.

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { hashPassword, verifyPassword } from "./password";
 
-describe("password hashing", () => {
+// scrypt is slow on purpose; on a busy machine running all the test files at once it has
+// gone past Vitest's 5s default, so these get more time.
+describe("password hashing", { timeout: 30_000 }, () => {
   it("accepts the right password", async () => {
     const stored = await hashPassword("correct horse battery staple");
     expect(await verifyPassword("correct horse battery staple", stored)).toBe(true);

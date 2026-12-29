@@ -104,6 +104,7 @@ immediately.)
 - Photo reel
 - How my days felt over time (from "Overall the day was" and Energy)
 - How I spent my days
+- People of my days: who I saw most, and who was the highlight of a day
 - My one-liners
 
 ### 4.3 Patterns
