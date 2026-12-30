@@ -107,11 +107,6 @@ immediately.)
 - People of my days: who I saw most, and who was the highlight of a day
 - My one-liners
 
-### 4.3 Patterns
-
-Observations such as "fun days usually involved friends" or "Wednesdays were the
-most stressful". These need a few weeks of data before they appear.
-
 ---
 
 ## 5. Build order
@@ -120,7 +115,7 @@ most stressful". These need a few weeks of data before they appear.
 |---------|----------|
 | **Version 1** | Check-in page (questions, notes, photo, one line); Spotify song search; history page listing past days with tag filters |
 | **Version 2** | Weekly and monthly Wrapped; "Other" answers becoming options; morning catch-up for yesterday |
-| **Later** | Patterns; voice notes turned into text |
+| **Dropped** | Patterns; voice notes turned into text (decided 2026-12-30: the app ends with Version 2) |
 
 ---
 
@@ -129,6 +124,6 @@ most stressful". These need a few weeks of data before they appear.
 - **Framework:** Next.js (App Router, TypeScript).
 - **Backend:** Supabase (Postgres database + photo storage).
 - **Hosting:** Vercel.
-- **Charts (later):** Recharts.
+- **Charts:** Recharts.
 - **Auth:** single user, a simple password login is enough.
 - **Mobile-first:** designed for a phone, installable to the home screen.

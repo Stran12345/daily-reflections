@@ -1,7 +1,7 @@
 # Daily Reflections
 
 A private, single-user daily reflection web app: a ~20-second nightly check-in
-on my phone, then history, Wrapped and patterns to look back on.
+on my phone, then history and Wrapped to look back on.
 
 ## Before doing anything
 
@@ -45,7 +45,7 @@ on my phone, then history, Wrapped and patterns to look back on.
   multi-tenant code.
 - **Mobile-first.** Design for a phone screen first: big tap targets, one-handed
   use, installed to the home screen.
-- **Tests for stats.** Anything that computes stats (Wrapped, patterns, learned
+- **Tests for stats.** Anything that computes stats (Wrapped, learned
   options, day boundary) is a pure function in `lib/` with
   Vitest tests.
 - **No pressure, ever.** Never add streaks, missed-day counts, guilt messages,

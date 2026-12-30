@@ -32,7 +32,7 @@ this section and the schema below.
 | **Photos** | Private Supabase Storage bucket `photos` (JPEG only, 3 MB cap). Resized in the browser to 1600px JPEG before upload, then sent through a server action (`bodySizeLimit` raised to 3 MB), which uploads with the secret key. Uploads and removals happen straight away, not through the autosave queue. A replaced photo's old file is deleted. Shown through signed URLs that last an hour. |
 | **Weeks** | A week runs Monday to Sunday. A month is a calendar month. |
 | **Reminder** | The 10pm reminder is a phone alarm or Shortcut I set up myself. The app sends no notifications. |
-| **Tests** | Vitest. Required for anything that computes stats (Wrapped, patterns, learned options, day boundary). Stats code is written as pure functions in `lib/stats/` so it can be tested without a database. |
+| **Tests** | Vitest. Required for anything that computes stats (Wrapped, learned options, day boundary). Stats code is written as pure functions in `lib/stats/` so it can be tested without a database. |
 
 ---
 
@@ -298,17 +298,10 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
   **Test it:** skip a day → the card shows next morning; after noon or after
   dismissing, it's gone.
 
-### Later
+### Dropped (decided 2026-12-30)
 
-- [ ] **23. Patterns.** `lib/stats/patterns.ts`: pure functions that find
-  links (e.g. day type × time spent, weekday × day type, people × day type,
-  energy × tomorrow). Only shown above a minimum sample (e.g. ≥ 4 weeks of data
-  and ≥ 5 matching days), written as plain sentences. Heavily tested, including
-  "not enough data → no pattern".
-  **Test it:** with seeded data that has a known pattern, it's found; with
-  random data, nothing is claimed.
+The app ends at step 22.
 
-- [ ] **24. Voice notes → text.** A mic button on note fields that records and
-  transcribes into the text box. Approach to be decided (browser speech
-  recognition vs. a transcription API).
-  **Test it:** speak a note on my phone → readable text appears and saves.
+- **23. Patterns: dropped.** Plain-sentence findings ("energy is higher on gym
+  days") that needed weeks of data first. Wrapped already covers looking back.
+- **24. Voice notes → text: dropped.**
