@@ -24,14 +24,21 @@ const GRID = "#2c2a3d";
 const ENERGY_NAMES = ["", "low", "medium", "high"];
 
 // Energy through the week: low / medium / high, with gaps where there's no answer.
-export function EnergyChart({ points }: { points: { day: string; energy: number | null }[] }) {
+// `tickInterval` skips x labels: 0 shows every day (a week), 6 shows every 7th (a month).
+export function EnergyChart({
+  points,
+  tickInterval = 0,
+}: {
+  points: { day: string; energy: number | null }[];
+  tickInterval?: number;
+}) {
   const said = points.filter((p) => p.energy !== null).map((p) => `${p.day} ${ENERGY_NAMES[p.energy!]}`);
   return (
     <figure className="chart" aria-label={`Energy: ${said.join(", ")}`}>
       <ResponsiveContainer width="100%" height={150}>
         <LineChart data={points} margin={{ top: 10, right: 12, bottom: 0, left: 0 }} accessibilityLayer={false}>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis dataKey="day" tickLine={false} axisLine={{ stroke: GRID }} tick={{ fill: MUTED, fontSize: 12 }} interval={0} />
+          <XAxis dataKey="day" tickLine={false} axisLine={{ stroke: GRID }} tick={{ fill: MUTED, fontSize: 12 }} interval={tickInterval} />
           <YAxis
             domain={[1, 3]}
             ticks={[1, 2, 3]}

@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { AppHeader } from "../../../app-header";
-import { WeekWrapped } from "../../week-wrapped";
+import { WeekWrapped } from "../../wrapped-view";
 import { entryDateFor, getAppTimeZone, isValidDate } from "@/lib/day";
 
 // Any week's Wrapped: /wrapped/week/2026-12-14 (any date in the week works).

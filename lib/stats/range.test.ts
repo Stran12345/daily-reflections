@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { addDays, datesIn, monthRange, rangeLabel, weekdayShort, weekOf } from "./range";
+import {
+  addDays,
+  addMonths,
+  datesIn,
+  groupByMonth,
+  monthLabel,
+  monthOf,
+  monthRange,
+  rangeLabel,
+  shortDate,
+  weekdayShort,
+  weekOf,
+} from "./range";
 
 describe("weekOf", () => {
   it("runs Monday to Sunday", () => {
@@ -71,6 +83,46 @@ describe("rangeLabel", () => {
 describe("weekdayShort", () => {
   it("names the day of the week", () => {
     expect(datesIn(weekOf("2026-12-16")).map(weekdayShort)).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
+  });
+});
+
+describe("months", () => {
+  it("finds a date's month and names it", () => {
+    expect(monthOf("2026-12-16")).toBe("2026-12");
+    expect(monthLabel("2026-12")).toBe("December 2026");
+  });
+
+  it("moves between months across years", () => {
+    expect(addMonths("2026-12", 1)).toBe("2027-01");
+    expect(addMonths("2027-01", -1)).toBe("2026-12");
+    expect(addMonths("2027-03", -13)).toBe("2026-02");
+  });
+
+  it("writes short dates", () => {
+    expect(shortDate("2026-12-03")).toBe("Dec 3");
+  });
+});
+
+describe("groupByMonth", () => {
+  const d = (date: string) => ({ date });
+
+  it("groups a newest-first list by month, keeping the order", () => {
+    const groups = groupByMonth([d("2027-01-02"), d("2026-12-31"), d("2026-12-06"), d("2026-11-30")]);
+    expect(groups.map((g) => [g.label, g.items.map((i) => i.date)])).toEqual([
+      ["January 2027", ["2027-01-02"]],
+      ["December 2026", ["2026-12-31", "2026-12-06"]],
+      ["November 2026", ["2026-11-30"]],
+    ]);
+  });
+
+  it("older days loaded later continue the open month (no second header)", () => {
+    const firstPage = [d("2026-12-31"), d("2026-12-20")];
+    const morePage = [d("2026-12-06"), d("2026-11-30")];
+    expect(groupByMonth([...firstPage, ...morePage]).map((g) => g.label)).toEqual(["December 2026", "November 2026"]);
+  });
+
+  it("an empty list has no months", () => {
+    expect(groupByMonth([])).toEqual([]);
   });
 });
 

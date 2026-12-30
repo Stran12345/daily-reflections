@@ -272,7 +272,10 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
   **Test it:** last week's Wrapped matches what I remember entering.
 
 - [ ] **20. Monthly Wrapped.** Same for `/wrapped/month/[yyyy-mm]`, reusing the
-  week components. Songs of my days shows as an album-art grid. Also group
+  week components (one shared `WrappedView`). Songs of my days shows as an
+  album-art grid (3 across, title and date under each); how my days felt is a
+  Monday-first calendar of day-type emoji with a key; people show a day count
+  instead of dots. A Week / Month switch sits at the top of Wrapped. Also group
   History by month: a header per month ("December 2026") that links to that
   month's Wrapped (decided 2026-12-29). Grouping is a small pure function, unit
   tested; "Load more" continues the open month without a duplicate header.

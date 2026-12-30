@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { AppHeader } from "../app-header";
-import { WeekWrapped } from "./week-wrapped";
+import { WeekWrapped } from "./wrapped-view";
 import { entryDateFor, getAppTimeZone } from "@/lib/day";
 
 // The Wrapped tab: this week so far.

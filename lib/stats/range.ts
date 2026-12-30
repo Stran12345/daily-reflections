@@ -53,3 +53,37 @@ export function rangeLabel(range: DateRange): string {
   return `${part(range.start, { month: "short", day: "numeric" })} – ${end}, ${endYear}`;
 }
 
+// The month a date is in: "2026-12-16" → "2026-12".
+export function monthOf(date: string): string {
+  return date.slice(0, 7);
+}
+
+// "2026-12" moved by n months: addMonths("2026-12", 1) → "2027-01".
+export function addMonths(month: string, n: number): string {
+  const d = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + n, 1));
+  return d.toISOString().slice(0, 7);
+}
+
+// "2026-12" → "December 2026".
+export function monthLabel(month: string): string {
+  return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", year: "numeric" }).format(toDate(`${month}-01`));
+}
+
+// "2026-12-03" → "Dec 3".
+export function shortDate(date: string): string {
+  return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(toDate(date));
+}
+
+// Splits a newest-first list of days into months, keeping the order: History's month headers.
+// Adding older days to the list just continues the last month, so its header isn't repeated.
+export function groupByMonth<T extends { date: string }>(items: T[]): { month: string; label: string; items: T[] }[] {
+  const groups: { month: string; label: string; items: T[] }[] = [];
+  for (const item of items) {
+    const month = monthOf(item.date);
+    const last = groups.at(-1);
+    if (last?.month === month) last.items.push(item);
+    else groups.push({ month, label: monthLabel(month), items: [item] });
+  }
+  return groups;
+}
+
