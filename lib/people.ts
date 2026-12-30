@@ -13,6 +13,11 @@ export function cleanName(raw: string): { name: string; normalized: string } | n
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function isPersonId(value: unknown): value is string {
+// Database ids (people, learned options) are UUIDs.
+export function isUuid(value: unknown): value is string {
   return typeof value === "string" && UUID.test(value);
+}
+
+export function isPersonId(value: unknown): value is string {
+  return isUuid(value);
 }

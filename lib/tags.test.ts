@@ -1,11 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { parseTag, TAG_QUESTIONS, tagLabel, tagParam } from "./tags";
+import { questionsWith, type LearnedOption } from "./learned";
+import { parseTag, tagLabel, tagParam, tagQuestions } from "./tags";
 
 const SAM = "11111111-1111-4111-8111-111111111111";
+const climbing: LearnedOption = { id: "a", questionKey: "time_spent", key: "learned_climbing", label: "climbing", hidden: false };
+const tired: LearnedOption = { id: "b", questionKey: "day_type", key: "learned_tired", label: "tired", hidden: false };
+const LEARNED = questionsWith([climbing, tired]);
 
-describe("TAG_QUESTIONS", () => {
+describe("tagQuestions", () => {
   it("is time spent and highlight only (people come from 'who')", () => {
-    expect(TAG_QUESTIONS.map((q) => q.key)).toEqual(["time_spent", "highlight"]);
+    expect(tagQuestions().map((q) => q.key)).toEqual(["time_spent", "highlight"]);
+    expect(tagQuestions(LEARNED).map((q) => q.key)).toEqual(["time_spent", "highlight"]);
+  });
+});
+
+describe("learned option tags", () => {
+  it("reads and names learned options on tag questions", () => {
+    const tag = parseTag("time_spent.learned_climbing", LEARNED);
+    expect(tag).toEqual({ kind: "option", questionKey: "time_spent", optionKey: "learned_climbing" });
+    expect(tagLabel(tag!, [], LEARNED)).toEqual({ group: "Most of the day went to", label: "climbing" });
+  });
+
+  it("ignores learned options that don't exist, or aren't on a tag question", () => {
+    expect(parseTag("time_spent.learned_climbing")).toBeNull();
+    expect(parseTag("day_type.learned_tired", LEARNED)).toBeNull();
   });
 });
 

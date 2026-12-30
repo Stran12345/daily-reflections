@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { questionsWith } from "../learned";
 import type { Answer, Answers } from "../questions";
 import { weekOf } from "./range";
 import {
@@ -58,6 +59,32 @@ describe("dayTypeStrip", () => {
       { date: "2026-12-18", dayType: null, label: null },
       { date: "2026-12-19", dayType: null, label: null },
       { date: "2026-12-20", dayType: null, label: null }, // an entry, but no day type
+    ]);
+  });
+});
+
+describe("learned options in Wrapped", () => {
+  const QS = questionsWith([
+    { id: "a", questionKey: "day_type", key: "learned_tired", label: "tired", hidden: true },
+    { id: "b", questionKey: "time_spent", key: "learned_climbing", label: "climbing", hidden: false },
+  ]);
+  const LEARNED_DAYS = [
+    day("2026-12-14", { day_type: a(["learned_tired"]), time_spent: a(["learned_climbing", "gym"]) }),
+    day("2026-12-15", { day_type: a(["chill"]), time_spent: a(["gym"]) }),
+    day("2026-12-16", { time_spent: a(["learned_climbing"]) }),
+  ];
+
+  it("shows a learned day type as your own words, with its label (hidden or not)", () => {
+    expect(dayTypeStrip(LEARNED_DAYS, WEEK, QS).slice(0, 2)).toEqual([
+      { date: "2026-12-14", dayType: "other", label: "tired" },
+      { date: "2026-12-15", dayType: "chill", label: "chill" },
+    ]);
+  });
+
+  it("counts learned time-spent options by their label, after built-in ones on ties", () => {
+    expect(timeSpentCounts(LEARNED_DAYS, WEEK, QS)).toEqual([
+      { key: "gym", label: "gym", count: 2 },
+      { key: "learned_climbing", label: "climbing", count: 2 },
     ]);
   });
 });

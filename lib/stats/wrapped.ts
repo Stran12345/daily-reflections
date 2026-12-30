@@ -2,7 +2,7 @@
 // take the days that have an entry (in the shape the check-in loads) and never touch the database.
 // Missed days are simply absent. Nothing here counts them; charts just leave a gap.
 import type { Person } from "../people";
-import { QUESTIONS, type Answers, type Lines } from "../questions";
+import { QUESTIONS, type Answers, type Lines, type Question } from "../questions";
 import type { Song } from "../songs";
 import { datesIn, type DateRange } from "./range";
 
@@ -13,19 +13,24 @@ function within(days: WrappedDay[], range: DateRange): WrappedDay[] {
   return days.filter((d) => d.date >= range.start && d.date <= range.end).sort((a, b) => a.date.localeCompare(b.date));
 }
 
-const question = (key: string) => QUESTIONS.find((q) => q.key === key)!;
-const labelOf = (questionKey: string, optionKey: string) =>
-  question(questionKey).options.find((o) => o.key === optionKey)?.label ?? optionKey;
+// `questions` include learned options (lib/learned.ts), so their labels show.
+const question = (questions: Question[], key: string) => questions.find((q) => q.key === key)!;
+const labelOf = (questions: Question[], questionKey: string, optionKey: string) =>
+  question(questions, questionKey).options.find((o) => o.key === optionKey)?.label ?? optionKey;
+const BUILT_IN_DAY_TYPES = question(QUESTIONS, "day_type").options.map((o) => o.key);
 
 // How my days felt, part 1: one cell per date in the range, coloured by day type. `dayType` is
-// the option key, "other" for "Other" text, or null for a blank day.
+// the built-in option key, "other" for "Other" text or a learned day type, or null for a blank day.
 export type DayTypeCell = { date: string; dayType: string | null; label: string | null };
-export function dayTypeStrip(days: WrappedDay[], range: DateRange): DayTypeCell[] {
+export function dayTypeStrip(days: WrappedDay[], range: DateRange, questions: Question[] = QUESTIONS): DayTypeCell[] {
   const byDate = new Map(within(days, range).map((d) => [d.date, d.answers.day_type]));
   return datesIn(range).map((date) => {
     const answer = byDate.get(date);
     const picked = answer?.selected[0];
-    if (picked) return { date, dayType: picked, label: labelOf("day_type", picked) };
+    if (picked) {
+      const label = labelOf(questions, "day_type", picked);
+      return { date, dayType: BUILT_IN_DAY_TYPES.includes(picked) ? picked : "other", label };
+    }
     const other = answer?.other.trim();
     return other ? { date, dayType: "other", label: other } : { date, dayType: null, label: null };
   });
@@ -40,9 +45,10 @@ export function energySeries(days: WrappedDay[], range: DateRange): EnergyPoint[
 }
 
 // How I spent my days: how many days each "Most of the day went to" answer was picked, most
-// first (ties in the question's order). "Other" text counts too, merged ignoring case.
+// first (ties in the question's order, learned options after the built-in ones). "Other" text
+// counts too, merged ignoring case.
 export type TimeSpentCount = { key: string; label: string; count: number };
-export function timeSpentCounts(days: WrappedDay[], range: DateRange): TimeSpentCount[] {
+export function timeSpentCounts(days: WrappedDay[], range: DateRange, questions: Question[] = QUESTIONS): TimeSpentCount[] {
   const counts = new Map<string, TimeSpentCount>();
   const add = (key: string, label: string) => {
     const entry = counts.get(key) ?? { key, label, count: 0 };
@@ -52,11 +58,11 @@ export function timeSpentCounts(days: WrappedDay[], range: DateRange): TimeSpent
   for (const day of within(days, range)) {
     const answer = day.answers.time_spent;
     if (!answer) continue;
-    for (const option of answer.selected) add(option, labelOf("time_spent", option));
+    for (const option of answer.selected) add(option, labelOf(questions, "time_spent", option));
     const other = answer.other.trim();
     if (other) add(`other:${other.toLowerCase()}`, other);
   }
-  const order = question("time_spent").options.map((o) => o.key);
+  const order = question(questions, "time_spent").options.map((o) => o.key);
   const rank = (key: string) => (order.includes(key) ? order.indexOf(key) : order.length);
   return [...counts.values()].sort((a, b) => b.count - a.count || rank(a.key) - rank(b.key) || a.label.localeCompare(b.label));
 }
@@ -117,13 +123,13 @@ export function peopleOfMyDays(
 
 // Everything Wrapped shows for one range. A section with nothing in it comes back empty (or all
 // null), and the page hides it rather than showing "0".
-export function wrapped(days: WrappedDay[], range: DateRange, people: Person[]) {
+export function wrapped(days: WrappedDay[], range: DateRange, people: Person[], questions: Question[] = QUESTIONS) {
   return {
     range,
     dayCount: within(days, range).length, // days with an entry; only used to show "nothing yet"
-    dayTypes: dayTypeStrip(days, range),
+    dayTypes: dayTypeStrip(days, range, questions),
     energy: energySeries(days, range),
-    timeSpent: timeSpentCounts(days, range),
+    timeSpent: timeSpentCounts(days, range, questions),
     songs: songsOfMyDays(days, range),
     photos: photosOfMyDays(days, range),
     oneLiners: oneLiners(days, range),

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { EnergyChart, TimeSpentChart } from "./charts";
-import { getDays, getPeople, photoUrls } from "@/lib/entries";
+import { getDays, getLearnedOptions, getPeople, photoUrls } from "@/lib/entries";
+import { questionsWith } from "@/lib/learned";
 import {
   addDays,
   addMonths,
@@ -94,8 +95,8 @@ async function WrappedView({
 }) {
   const days = await getDays(range);
   const personIds = days.flatMap((d) => [...(d.answers.who?.people ?? []), ...(d.answers.highlight?.people ?? [])]);
-  const people = await getPeople(personIds);
-  const w = wrapped(days, range, people);
+  const [people, learned] = await Promise.all([getPeople(personIds), getLearnedOptions()]);
+  const w = wrapped(days, range, people, questionsWith(learned));
   const photos = await photoUrls(w.photos.map((p) => p.photoPath));
 
   const isWeek = kind === "week";

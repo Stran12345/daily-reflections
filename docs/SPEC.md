@@ -85,8 +85,9 @@ yesterday?" so I can fill in yesterday's entry.
 ## 3. The app learns
 
 Anything I type under "Other" **twice** becomes a regular option for that
-question. (People in Q3 are the exception: a new name becomes a chip
-immediately.)
+question, and the days I typed it get that chip too. (People in Q3 are the
+exception: a new name becomes a chip immediately.) A settings page can hide a
+learned chip from the check-in; days that have it keep it.
 
 ---
 

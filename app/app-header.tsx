@@ -1,8 +1,7 @@
 import Link from "next/link";
-import { logout } from "./login/actions";
 
-// The top of every logged-in page: Today / History / Wrapped, and Log out.
-export function AppHeader({ current }: { current: "today" | "history" | "wrapped" }) {
+// The top of every logged-in page: Today / History / Wrapped, and Settings (where Log out is).
+export function AppHeader({ current }: { current: "today" | "history" | "wrapped" | "settings" }) {
   return (
     <header className="app-header">
       <nav className="tabs">
@@ -16,11 +15,9 @@ export function AppHeader({ current }: { current: "today" | "history" | "wrapped
           Wrapped
         </Link>
       </nav>
-      <form action={logout}>
-        <button type="submit" className="link-button">
-          Log out
-        </button>
-      </form>
+      <Link href="/settings" className="header-link" aria-current={current === "settings" ? "page" : undefined}>
+        Settings
+      </Link>
     </header>
   );
 }

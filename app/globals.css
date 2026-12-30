@@ -129,7 +129,7 @@ a {
   gap: 20px;
 }
 
-/* Header: Today / History tabs and Log out */
+/* Header: Today / History / Wrapped tabs and Settings */
 .app-header {
   display: flex;
   align-items: center;
@@ -152,6 +152,19 @@ a {
 }
 
 .tab[aria-current="page"] {
+  color: var(--foreground);
+}
+
+.header-link {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding-left: 12px;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.header-link[aria-current="page"] {
   color: var(--foreground);
 }
 
@@ -1141,3 +1154,42 @@ span.wrapped-arrow {
   color: var(--muted);
 }
 
+/* Settings: learned chips and Log out */
+.settings-section {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--surface);
+  border-radius: 16px;
+}
+
+.settings-heading {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.settings-hint {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.settings-list {
+  list-style: none;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.settings-row[data-hidden] > span {
+  color: var(--muted);
+}
+
+.settings-logout {
+  color: var(--foreground);
+  background: var(--surface);
+}

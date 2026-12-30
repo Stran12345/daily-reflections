@@ -2,29 +2,35 @@
 
 import { requireSession } from "@/lib/auth/require-session";
 import { entryDateFor, getAppTimeZone, isSunday, isValidDate } from "@/lib/day";
+import { refresh } from "next/cache";
 import {
   addPerson,
   getHistory,
+  getLearnedOptions,
   removePhoto,
   saveAnswer,
   saveLine,
   savePhoto,
   saveSong,
+  setLearnedHidden,
   type HistoryDay,
 } from "@/lib/entries";
-import type { Person } from "@/lib/people";
+import { questionsWith, type OtherMatch } from "@/lib/learned";
+import { isUuid, type Person } from "@/lib/people";
 import { isJpeg, MAX_PHOTO_BYTES } from "@/lib/photos";
 import { cleanAnswer, cleanLine, type Answer } from "@/lib/questions";
 import { cleanSong } from "@/lib/songs";
 import { parseTag } from "@/lib/tags";
 
 // Called by the check-in after each change (debounced). Throws on bad input or a failed save,
-// which the check-in shows as "Couldn't save".
-export async function saveAnswerAction(entryDate: string, questionKey: string, answer: Answer): Promise<void> {
+// which the check-in shows as "Couldn't save". Returns what "Other" text became, if it became an
+// option (lib/learned.ts), so the check-in can show the chip.
+export async function saveAnswerAction(entryDate: string, questionKey: string, answer: Answer): Promise<OtherMatch | null> {
   await requireSession();
   checkEntryDate(entryDate);
-  const cleaned = cleanAnswer(questionKey, answer);
-  await saveAnswer(entryDate, cleaned.questionKey, cleaned);
+  const questions = questionsWith(await getLearnedOptions());
+  const cleaned = cleanAnswer(questionKey, answer, questions);
+  return saveAnswer(entryDate, questions.find((q) => q.key === cleaned.questionKey)!, cleaned);
 }
 
 // "Anything specific?" and the Sunday week sentence, saved the same way.
@@ -71,7 +77,16 @@ export async function loadHistoryAction(
 ): Promise<{ days: HistoryDay[]; hasMore: boolean }> {
   await requireSession();
   if (!isValidDate(before)) throw new Error(`Invalid date: ${before}`);
-  return getHistory(before, parseTag(tag));
+  const questions = questionsWith(await getLearnedOptions());
+  return getHistory(before, parseTag(tag, questions), questions);
+}
+
+// Settings: hide a learned option from the check-in chips, or show it again.
+export async function setLearnedHiddenAction(id: string, hidden: boolean): Promise<void> {
+  await requireSession();
+  if (!isUuid(id) || typeof hidden !== "boolean") throw new Error("Invalid learned option.");
+  await setLearnedHidden(id, hidden);
+  refresh();
 }
 
 // "+ someone new": adds the person (or finds them, if the name already exists) and returns them.

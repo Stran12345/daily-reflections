@@ -271,7 +271,7 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
   there when I open it.
   **Test it:** last week's Wrapped matches what I remember entering.
 
-- [ ] **20. Monthly Wrapped.** Same for `/wrapped/month/[yyyy-mm]`, reusing the
+- [x] **20. Monthly Wrapped.** Same for `/wrapped/month/[yyyy-mm]`, reusing the
   week components (one shared `WrappedView`). Songs of my days shows as an
   album-art grid (3 across, title and date under each); how my days felt is a
   Monday-first calendar of day-type emoji with a key; people show a day count
@@ -285,9 +285,15 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
 - [ ] **21. "Other" becomes an option.** Migration for `learned_options`. When
   the same normalized "Other" text is saved a second time on Q1, Q2 or Q5,
   create the learned option and add its key to `selected` on both answers (so
-  old days get the tag too). `shouldLearn` logic is a tested pure function.
-  Learned options appear as chips after the built-in ones; a settings page can
-  hide one.
+  old days get the tag too). `matchOther` in `lib/learned.ts` is the tested pure
+  function. Learned options appear as chips after the built-in ones; a settings page can
+  hide one. Details (decided 2026-12-30): "Other" text then becomes the chip
+  (the text is cleared), on every day with the same text. Text matching an
+  existing option's label (built-in like "gym", or a learned one, even hidden)
+  just uses that option. A hidden chip stays off the check-in and the tag filter
+  but still labels the days that have it. In Wrapped a learned day type shows
+  as ✏️ with its word. The header's Log out moves to `/settings`, and the
+  header links to Settings in its place.
   **Test it:** type "climbing" under Q2 on two days → a "climbing" chip appears
   and both days show up under a "climbing" tag filter.
 

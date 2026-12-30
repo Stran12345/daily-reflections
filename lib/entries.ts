@@ -2,6 +2,13 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { db } from "./db";
+import {
+  matchOther,
+  normalizeOther,
+  withOption,
+  type LearnedOption,
+  type OtherMatch,
+} from "./learned";
 import { cleanName, type Person } from "./people";
 import { PHOTO_BUCKET, PHOTO_URL_SECONDS, photoPath } from "./photos";
 import type { Song } from "./songs";
@@ -11,10 +18,10 @@ import {
   EMPTY_ANSWER,
   EMPTY_LINES,
   historyLine,
-  QUESTIONS,
   type Answers,
   type LineKey,
   type Lines,
+  type Question,
   type QuestionKey,
 } from "./questions";
 
@@ -115,11 +122,12 @@ type HistoryRow = {
 
 // Days with an entry, newest first, HISTORY_PAGE_SIZE at a time: pass the last date shown as
 // `before` for the next page. Missed days simply have no entry, so they never appear.
-// With a tag, only days that have it. The tag is matched through a second, inner-joined copy of
+// With a tag, only days that have it. `questions` (with learned options) label the day type. The tag is matched through a second, inner-joined copy of
 // the answers (or people), so each day still comes back with all its answers.
 export async function getHistory(
   before: string | null,
-  tag: Tag | null = null,
+  tag: Tag | null,
+  questions: Question[],
 ): Promise<{ days: HistoryDay[]; hasMore: boolean }> {
   const columns =
     "entry_date, one_liner, photo_path, song_title, song_artist, song_image_url, answers(question_key, selected, other_text, note)";
@@ -148,7 +156,7 @@ export async function getHistory(
   // All the page's photos in one call.
   const urls = await photoUrls(rows.map((row) => row.photo_path).filter((path): path is string => !!path));
 
-  const dayTypeQuestion = QUESTIONS.find((q) => q.key === "day_type")!;
+  const dayTypeQuestion = questions.find((q) => q.key === "day_type")!;
   const days = rows.map((row): HistoryDay => {
     const answer = row.answers.find((a) => a.question_key === "day_type");
     const labels = answer
@@ -203,16 +211,42 @@ export async function addPerson(rawName: string): Promise<Person> {
   return inserted.data;
 }
 
-// Saves one question's answer (already checked by cleanAnswer). The day's entry is created on
-// its first answer. Callers save one change at a time (the check-in queues them), so these
-// steps don't race.
+// Learned options (lib/learned.ts), oldest first, hidden ones included.
+export async function getLearnedOptions(): Promise<LearnedOption[]> {
+  const { data, error } = await db()
+    .from("learned_options")
+    .select("id, question_key, option_key, label, hidden")
+    .order("created_at");
+  if (error) throw new Error(`Loading learned options: ${error.message}`);
+  return (data as { id: string; question_key: QuestionKey; option_key: string; label: string; hidden: boolean }[]).map((row) => ({
+    id: row.id,
+    questionKey: row.question_key,
+    key: row.option_key,
+    label: row.label,
+    hidden: row.hidden,
+  }));
+}
+
+// Settings: hide a learned option from the check-in chips, or show it again.
+export async function setLearnedHidden(id: string, hidden: boolean): Promise<void> {
+  const { error } = await db().from("learned_options").update({ hidden }).eq("id", id);
+  if (error) throw new Error(`Saving learned option: ${error.message}`);
+}
+
+// Saves one question's answer (already checked by cleanAnswer against `question`, learned options
+// included). The day's entry is created on its first answer. Callers save one change at a time
+// (the check-in queues them), so these steps don't race.
+// "Other" text that matches an option, or that another day also has, becomes that option (learned
+// if it's new) here and on every day with the same text; the match is returned for the check-in.
 export async function saveAnswer(
   entryDate: string,
-  questionKey: QuestionKey,
+  question: Question,
   answer: { selected: string[]; otherText: string | null; note: string | null; people: string[] },
-): Promise<void> {
+): Promise<OtherMatch | null> {
+  const questionKey = question.key;
   if (answer.selected.length === 0 && answer.people.length === 0 && !answer.otherText && !answer.note) {
-    return deleteAnswer(entryDate, questionKey);
+    await deleteAnswer(entryDate, questionKey);
+    return null;
   }
 
   const entry = await db()
@@ -223,16 +257,72 @@ export async function saveAnswer(
   if (entry.error) throw new Error(`Saving ${entryDate}: ${entry.error.message}`);
   const entryId: string = entry.data.id;
 
+  let { selected, otherText } = answer;
+  const match = otherText ? await learnFromOther(question, entryId, otherText) : null;
+  if (match) {
+    selected = withOption(selected, question.multi, match.optionKey);
+    otherText = null;
+  }
+
   const saved = await db()
     .from("answers")
     .upsert(
-      { entry_id: entryId, question_key: questionKey, selected: answer.selected, other_text: answer.otherText, note: answer.note },
+      { entry_id: entryId, question_key: questionKey, selected, other_text: otherText, note: answer.note },
       { onConflict: "entry_id,question_key" },
     );
   if (saved.error) throw new Error(`Saving ${questionKey}: ${saved.error.message}`);
 
   if (questionKey === "who") await setPeopleSeen(entryId, answer.people);
   if (questionKey === "highlight") await setHighlightPerson(entryId, answer.people[0] ?? null);
+  return match;
+}
+
+// "Other" text being saved on one day: if it matches an option, or another day's "Other" text
+// (then it's learned), every other day with the same text gets that option instead. The day being
+// saved is updated by saveAnswer. Null when it stays "Other" text.
+async function learnFromOther(question: Question, entryId: string, text: string): Promise<OtherMatch | null> {
+  // Every other day's "Other" text on this question: a few dozen rows at most.
+  const others = await db()
+    .from("answers")
+    .select("id, selected, other_text")
+    .eq("question_key", question.key)
+    .neq("entry_id", entryId)
+    .not("other_text", "is", null);
+  if (others.error) throw new Error(`Checking "Other": ${others.error.message}`);
+  const rows = others.data as { id: string; selected: string[]; other_text: string }[];
+
+  const found = matchOther(
+    question,
+    text,
+    rows.map((row) => row.other_text),
+  );
+  if (!found) return null;
+
+  let learned: LearnedOption | null = null;
+  if (found.create) {
+    const inserted = await db()
+      .from("learned_options")
+      .insert({
+        question_key: question.key,
+        option_key: found.optionKey,
+        label: found.create.label,
+        label_normalized: normalizeOther(found.create.label),
+      })
+      .select("id")
+      .single();
+    if (inserted.error) throw new Error(`Learning "${found.create.label}": ${inserted.error.message}`);
+    learned = { id: inserted.data.id, questionKey: question.key, key: found.optionKey, label: found.create.label, hidden: false };
+  }
+
+  const normalized = normalizeOther(text);
+  for (const row of rows.filter((r) => normalizeOther(r.other_text) === normalized)) {
+    const updated = await db()
+      .from("answers")
+      .update({ selected: withOption(row.selected, question.multi, found.optionKey), other_text: null })
+      .eq("id", row.id);
+    if (updated.error) throw new Error(`Updating an earlier "${text}": ${updated.error.message}`);
+  }
+  return { questionKey: question.key, text: normalized, optionKey: found.optionKey, learned };
 }
 
 // Saves "Anything specific?" or the week sentence (already checked by cleanLine) on the day's

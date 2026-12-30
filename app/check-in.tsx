@@ -9,6 +9,7 @@ import {
   savePhotoAction,
   saveSongAction,
 } from "./actions";
+import { normalizeOther, questionsWith, withOption, type LearnedOption, type OtherMatch } from "@/lib/learned";
 import { MAX_NAME_LENGTH, type Person } from "@/lib/people";
 import { fitWithin, MAX_PHOTO_SIDE } from "@/lib/photos";
 import { MAX_QUERY_LENGTH, type Song, type SongResult } from "@/lib/songs";
@@ -32,6 +33,7 @@ import {
   type Card,
   type LineKey,
   type Lines,
+  type Question,
   type QuestionKey,
 } from "@/lib/questions";
 
@@ -53,6 +55,7 @@ export function CheckIn({
   initialPhotoUrl,
   initialSong,
   initialPeople,
+  initialLearned,
   summaryTitle,
   openOnSummary = false,
 }: {
@@ -63,6 +66,7 @@ export function CheckIn({
   initialPhotoUrl: string | null;
   initialSong: Song | null;
   initialPeople: Person[];
+  initialLearned: LearnedOption[];
   summaryTitle: string; // "That's today", "That was Sun, Dec 13"
   openOnSummary?: boolean; // past days open as a day view; tonight resumes where I left off
 }) {
@@ -70,6 +74,10 @@ export function CheckIn({
   const [answers, setAnswers] = useState<Answers>(initialAnswers);
   const [lines, setLines] = useState<Lines>(initialLines);
   const [people, setPeople] = useState<Person[]>(initialPeople);
+  const [learned, setLearned] = useState<LearnedOption[]>(initialLearned);
+  const questions = questionsWith(learned);
+  // Bumped when "Other" text on a question turns into a chip, so that card starts afresh.
+  const [matched, setMatched] = useState<Partial<Record<QuestionKey, number>>>({});
   const photo = usePhoto(entryDate, initialPhotoUrl);
   const song = useSong(entryDate, initialSong);
   const [index, setIndex] = useState(() =>
@@ -83,7 +91,22 @@ export function CheckIn({
         }),
   );
   const [direction, setDirection] = useState<"forward" | "back">("forward");
-  const save = useAutosave(entryDate, answers, lines);
+  const save = useAutosave(entryDate, answers, lines, onMatch);
+
+  // The server turned saved "Other" text into an option (a learned chip, maybe a new one). If the
+  // text on screen is still the same, show it as that chip; the server already has it.
+  function onMatch(match: OtherMatch) {
+    const learnedOption = match.learned;
+    if (learnedOption) setLearned((list) => (list.some((o) => o.id === learnedOption.id) ? list : [...list, learnedOption]));
+    const answer = answers[match.questionKey];
+    if (!answer || normalizeOther(answer.other) !== match.text) return;
+    const multi = questions.find((q) => q.key === match.questionKey)!.multi;
+    setAnswers((current) => ({
+      ...current,
+      [match.questionKey]: { ...answer, other: "", selected: withOption(answer.selected, multi, match.optionKey) },
+    }));
+    setMatched((counts) => ({ ...counts, [match.questionKey]: (counts[match.questionKey] ?? 0) + 1 }));
+  }
 
   function goTo(next: number) {
     setDirection(next < index ? "back" : "forward");
@@ -140,6 +163,7 @@ export function CheckIn({
             photoUrl={photo.url}
             song={song.song}
             people={people}
+            questions={questions}
             onEdit={goTo}
           />
         ) : card === "photo" ? (
@@ -155,7 +179,8 @@ export function CheckIn({
           />
         ) : (
           <QuestionCard
-            questionKey={card}
+            key={`${card}:${matched[card] ?? 0}`}
+            question={questions.find((q) => q.key === card)!}
             count={`${index + 1} of ${cards.length}`}
             answer={answers[card] ?? EMPTY_ANSWER}
             people={people}
@@ -186,21 +211,20 @@ function promptFor(card: Card): string {
 }
 
 function QuestionCard({
-  questionKey,
+  question,
   count,
   answer,
   people,
   onChange,
   onAddPerson,
 }: {
-  questionKey: QuestionKey;
+  question: Question; // with learned options
   count: string;
   answer: Answer;
   people: Person[];
   onChange: (answer: Answer) => void;
   onAddPerson: (name: string) => Promise<Person>;
 }) {
-  const question = QUESTIONS.find((q) => q.key === questionKey)!;
   // The card remounts on every move, so these start from what's saved.
   const [otherOpen, setOtherOpen] = useState(answer.other !== "");
   const [noteOpen, setNoteOpen] = useState(answer.note !== "");
@@ -269,17 +293,20 @@ function QuestionCard({
               {person.name}
             </button>
           ))}
-        {question.options.map((option) => (
-          <button
-            key={option.key}
-            type="button"
-            className="chip"
-            aria-pressed={answer.selected.includes(option.key)}
-            onClick={() => tapOption(option.key)}
-          >
-            {option.label}
-          </button>
-        ))}
+        {/* Hidden learned options only show on days that have them. */}
+        {question.options
+          .filter((option) => !option.hidden || answer.selected.includes(option.key))
+          .map((option) => (
+            <button
+              key={option.key}
+              type="button"
+              className="chip"
+              aria-pressed={answer.selected.includes(option.key)}
+              onClick={() => tapOption(option.key)}
+            >
+              {option.label}
+            </button>
+          ))}
         {question.hasOther && (
           <button type="button" className="chip" aria-pressed={otherOpen} onClick={tapOther}>
             Other
@@ -712,6 +739,7 @@ function SummaryCard({
   photoUrl,
   song,
   people,
+  questions,
   onEdit,
 }: {
   title: string;
@@ -721,6 +749,7 @@ function SummaryCard({
   photoUrl: string | null;
   song: Song | null;
   people: Person[];
+  questions: Question[];
   onEdit: (index: number) => void;
 }) {
   return (
@@ -770,7 +799,7 @@ function SummaryCard({
           if (isLineKey(card)) {
             shown = lines[card].trim();
           } else {
-            const question = QUESTIONS.find((q) => q.key === card)!;
+            const question = questions.find((q) => q.key === card)!;
             const answer = answers[card] ?? EMPTY_ANSWER;
             shown = answerLabels(question, answer, people).join(", ");
             note = answer.note.trim();
@@ -792,16 +821,17 @@ function SummaryCard({
 
 // Saves changed cards SAVE_DELAY_MS after the last tap or keystroke, one save at a time and in
 // order. Unsaved changes are sent straight away when the app is closed or switched away from.
-function useAutosave(entryDate: string, answers: Answers, lines: Lines) {
+// `onMatch` hears when saved "Other" text became an option.
+function useAutosave(entryDate: string, answers: Answers, lines: Lines, onMatch: (match: OtherMatch) => void) {
   const [status, setStatus] = useState<SaveStatus>("idle");
-  const latest = useRef({ answers, lines });
+  const latest = useRef({ answers, lines, onMatch });
   const dirty = useRef(new Set<QuestionKey | LineKey>()); // the photo saves on its own
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const queue = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
-    latest.current = { answers, lines };
-  }, [answers, lines]);
+    latest.current = { answers, lines, onMatch };
+  });
 
   function flush() {
     clearTimeout(timer.current);
@@ -814,7 +844,10 @@ function useAutosave(entryDate: string, answers: Answers, lines: Lines) {
       try {
         for (const key of keys) {
           if (isLineKey(key)) await saveLineAction(entryDate, key, latest.current.lines[key]);
-          else await saveAnswerAction(entryDate, key, latest.current.answers[key] ?? EMPTY_ANSWER);
+          else {
+            const match = await saveAnswerAction(entryDate, key, latest.current.answers[key] ?? EMPTY_ANSWER);
+            if (match) latest.current.onMatch(match);
+          }
         }
         if (dirty.current.size === 0) setStatus("saved");
       } catch {

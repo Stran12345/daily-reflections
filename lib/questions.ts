@@ -5,7 +5,9 @@ import { isPersonId, type Person } from "./people";
 
 export type QuestionKey = "day_type" | "time_spent" | "who" | "energy" | "highlight" | "tomorrow";
 
-export type Option = { key: string; label: string };
+// Learned options (lib/learned.ts) come after the built-in ones; `hidden` ones are off the chips
+// but still label the days that have them.
+export type Option = { key: string; label: string; hidden?: boolean };
 
 // One question's answer: tapped option keys, "Other" text, a note ("" when empty), and people
 // (ids): everyone I saw for "who", or the optional highlight person (at most one) for "highlight".
@@ -132,14 +134,15 @@ export function answerLabels(question: Question, answer: Answer, people: Person[
 }
 
 // Checks an answer sent from the browser before it is saved: a real question, only that
-// question's options, no duplicates, at most one answer for single-choice questions
+// question's options (learned ones included, when `questions` has them), no duplicates, at most one answer for single-choice questions
 // ("Other" counts as one), "Other" only where the question has it, and length limits.
 // Text is trimmed; empty text becomes null for the database.
 export function cleanAnswer(
   questionKey: string,
   raw: unknown,
+  questions: Question[] = QUESTIONS,
 ): { questionKey: QuestionKey; selected: string[]; otherText: string | null; note: string | null; people: string[] } {
-  const question = QUESTIONS.find((q) => q.key === questionKey);
+  const question = questions.find((q) => q.key === questionKey);
   if (!question) throw new Error(`Unknown question: ${questionKey}`);
   const answer = raw as Partial<Answer> | null;
   if (!answer || !Array.isArray(answer.selected)) throw new Error(`Answer for ${questionKey} is malformed.`);
