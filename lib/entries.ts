@@ -2,6 +2,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { db } from "./db";
+import { entryDateFor, getAppTimeZone } from "./day";
 import {
   matchOther,
   normalizeOther,
@@ -74,6 +75,32 @@ export async function getEntry(entryDate: string): Promise<DayData> {
   if (error) throw new Error(`Loading ${entryDate}: ${error.message}`);
   if (!data) return { answers: {}, lines: EMPTY_LINES, photoPath: null, song: null };
   return toDayData(data);
+}
+
+// Whether a day has an entry at all (the morning catch-up only shows for a blank yesterday).
+export async function hasEntry(entryDate: string): Promise<boolean> {
+  const { count, error } = await db()
+    .from("entries")
+    .select("*", { count: "exact", head: true })
+    .eq("entry_date", entryDate);
+  if (error) throw new Error(`Checking ${entryDate}: ${error.message}`);
+  return (count ?? 0) > 0;
+}
+
+// The day's entry id, creating the entry on its first save. An entry created after its day is
+// over (through the morning catch-up) is marked filled_late, which is never shown as a negative.
+async function entryIdFor(entryDate: string): Promise<string> {
+  const today = entryDateFor(new Date(), getAppTimeZone());
+  const created = await db()
+    .from("entries")
+    .upsert({ entry_date: entryDate, filled_late: entryDate < today }, { onConflict: "entry_date", ignoreDuplicates: true })
+    .select("id");
+  if (created.error) throw new Error(`Saving ${entryDate}: ${created.error.message}`);
+  if (created.data[0]) return created.data[0].id;
+
+  const existing = await db().from("entries").select("id").eq("entry_date", entryDate).single();
+  if (existing.error) throw new Error(`Saving ${entryDate}: ${existing.error.message}`);
+  return existing.data.id;
 }
 
 // Every day with an entry from `start` to `end` (inclusive), oldest first: Wrapped's input.
@@ -249,13 +276,7 @@ export async function saveAnswer(
     return null;
   }
 
-  const entry = await db()
-    .from("entries")
-    .upsert({ entry_date: entryDate }, { onConflict: "entry_date" })
-    .select("id")
-    .single();
-  if (entry.error) throw new Error(`Saving ${entryDate}: ${entry.error.message}`);
-  const entryId: string = entry.data.id;
+  const entryId = await entryIdFor(entryDate);
 
   let { selected, otherText } = answer;
   const match = otherText ? await learnFromOther(question, entryId, otherText) : null;
@@ -329,7 +350,10 @@ async function learnFromOther(question: Question, entryId: string, text: string)
 // entry, creating the entry if needed. Clearing the text may leave the day empty, so it's removed.
 export async function saveLine(entryDate: string, key: LineKey, text: string | null): Promise<void> {
   if (text) {
-    const saved = await db().from("entries").upsert({ entry_date: entryDate, [key]: text }, { onConflict: "entry_date" });
+    const saved = await db()
+      .from("entries")
+      .update({ [key]: text })
+      .eq("id", await entryIdFor(entryDate));
     if (saved.error) throw new Error(`Saving ${key}: ${saved.error.message}`);
     return;
   }
@@ -348,7 +372,10 @@ export async function saveSong(entryDate: string, song: Song | null): Promise<vo
     song_image_url: song?.imageUrl ?? null,
   };
   if (song) {
-    const saved = await db().from("entries").upsert({ entry_date: entryDate, ...columns }, { onConflict: "entry_date" });
+    const saved = await db()
+      .from("entries")
+      .update(columns)
+      .eq("id", await entryIdFor(entryDate));
     if (saved.error) throw new Error(`Saving song: ${saved.error.message}`);
     return;
   }
@@ -365,13 +392,12 @@ export async function savePhoto(entryDate: string, jpeg: Uint8Array): Promise<vo
   if (uploaded.error) throw new Error(`Uploading photo: ${uploaded.error.message}`);
 
   try {
-    const old = await db().from("entries").select("photo_path").eq("entry_date", entryDate).maybeSingle();
+    const entryId = await entryIdFor(entryDate);
+    const old = await db().from("entries").select("photo_path").eq("id", entryId).single();
     if (old.error) throw new Error(old.error.message);
-    const saved = await db()
-      .from("entries")
-      .upsert({ entry_date: entryDate, photo_path: path }, { onConflict: "entry_date" });
+    const saved = await db().from("entries").update({ photo_path: path }).eq("id", entryId);
     if (saved.error) throw new Error(saved.error.message);
-    if (old.data?.photo_path) await db().storage.from(PHOTO_BUCKET).remove([old.data.photo_path]);
+    if (old.data.photo_path) await db().storage.from(PHOTO_BUCKET).remove([old.data.photo_path]);
   } catch (error) {
     await db().storage.from(PHOTO_BUCKET).remove([path]); // don't leave an unused file behind
     throw new Error(`Saving photo: ${(error as Error).message}`);

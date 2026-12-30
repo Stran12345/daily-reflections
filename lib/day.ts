@@ -5,7 +5,24 @@
 export const DAY_STARTS_AT_HOUR = 4;
 
 export function entryDateFor(now: Date, timeZone: string): string {
-  // Read the local date and hour from the clock in `timeZone`, not the server's (Vercel runs on UTC).
+  const { localDate, hour } = localClock(now, timeZone);
+  return hour < DAY_STARTS_AT_HOUR ? previousDay(localDate) : localDate;
+}
+
+// The morning catch-up offers yesterday's check-in from when the day turns over (4am) until noon.
+export const CATCH_UP_UNTIL_HOUR = 12;
+// Holds the date whose catch-up card was dismissed, so "Not now" lasts only for that morning.
+export const CATCH_UP_COOKIE = "catch_up_dismissed";
+
+// Yesterday's entry date if it's catch-up time (4am to noon), otherwise null. Whether yesterday
+// already has an entry, or the card was dismissed, is checked by the page.
+export function catchUpDate(now: Date, timeZone: string): string | null {
+  const { localDate, hour } = localClock(now, timeZone);
+  return hour >= DAY_STARTS_AT_HOUR && hour < CATCH_UP_UNTIL_HOUR ? previousDay(localDate) : null;
+}
+
+// Read the local date and hour from the clock in `timeZone`, not the server's (Vercel runs on UTC).
+function localClock(now: Date, timeZone: string): { localDate: string; hour: number } {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
     year: "numeric",
@@ -16,8 +33,7 @@ export function entryDateFor(now: Date, timeZone: string): string {
   }).formatToParts(now);
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)!.value;
 
-  const localDate = `${part("year")}-${part("month")}-${part("day")}`;
-  return Number(part("hour")) < DAY_STARTS_AT_HOUR ? previousDay(localDate) : localDate;
+  return { localDate: `${part("year")}-${part("month")}-${part("day")}`, hour: Number(part("hour")) };
 }
 
 // A real calendar date in "YYYY-MM-DD" form (rejects e.g. "2026-02-30").

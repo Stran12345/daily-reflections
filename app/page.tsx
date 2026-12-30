@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { AppHeader } from "./app-header";
+import { CatchUp } from "./catch-up";
 import { DayCheckIn } from "./day-check-in";
 import { entryDateFor, getAppTimeZone } from "@/lib/day";
 
@@ -19,5 +20,10 @@ export default function Home() {
 async function TodaysCheckIn() {
   await connection();
   const today = entryDateFor(new Date(), getAppTimeZone());
-  return <DayCheckIn entryDate={today} today={today} />;
+  return (
+    <>
+      <CatchUp />
+      <DayCheckIn entryDate={today} today={today} />
+    </>
+  );
 }

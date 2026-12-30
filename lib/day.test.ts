@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { entryDateFor, formatDay, getAppTimeZone, isSunday, isValidDate } from "./day";
+import { catchUpDate, entryDateFor, formatDay, getAppTimeZone, isSunday, isValidDate } from "./day";
 
 const CHICAGO = "America/Chicago";
 // Times below are written as UTC instants; the comment gives the Chicago wall-clock time.
@@ -46,6 +46,28 @@ describe("entryDateFor (4am rule, America/Chicago)", () => {
     expect(entryDateFor(instant, "America/Los_Angeles")).toBe("2026-12-06"); // 8:00pm Sun
     expect(entryDateFor(instant, "Europe/London")).toBe("2026-12-07"); // 4:00am Mon
     expect(entryDateFor(instant, "UTC")).toBe("2026-12-07");
+  });
+});
+
+describe("catchUpDate (morning catch-up, America/Chicago)", () => {
+  it("offers yesterday from 4am until noon", () => {
+    expect(catchUpDate(at("2026-12-07T10:00:00Z"), CHICAGO)).toBe("2026-12-06"); // Mon 4:00am
+    expect(catchUpDate(at("2026-12-07T14:30:00Z"), CHICAGO)).toBe("2026-12-06"); // Mon 8:30am
+    expect(catchUpDate(at("2026-12-07T17:59:00Z"), CHICAGO)).toBe("2026-12-06"); // Mon 11:59am
+  });
+
+  it("offers nothing from noon on", () => {
+    expect(catchUpDate(at("2026-12-07T18:00:00Z"), CHICAGO)).toBeNull(); // Mon noon
+    expect(catchUpDate(at("2026-12-08T04:00:00Z"), CHICAGO)).toBeNull(); // Mon 10:00pm
+  });
+
+  it("offers nothing after midnight, while it's still the previous day (4am rule)", () => {
+    expect(catchUpDate(at("2026-12-07T06:30:00Z"), CHICAGO)).toBeNull(); // Mon 12:30am
+    expect(catchUpDate(at("2026-12-07T09:59:00Z"), CHICAGO)).toBeNull(); // Mon 3:59am
+  });
+
+  it("goes back across a year boundary", () => {
+    expect(catchUpDate(at("2027-01-01T15:00:00Z"), CHICAGO)).toBe("2026-12-31"); // Jan 1, 9:00am
   });
 });
 

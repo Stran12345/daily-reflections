@@ -282,7 +282,7 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
   **Test it:** this month's Wrapped looks right; a month with 3 entries still
   looks good; History shows month headers and each opens that month's Wrapped.
 
-- [ ] **21. "Other" becomes an option.** Migration for `learned_options`. When
+- [x] **21. "Other" becomes an option.** Migration for `learned_options`. When
   the same normalized "Other" text is saved a second time on Q1, Q2 or Q5,
   create the learned option and add its key to `selected` on both answers (so
   old days get the tag too). `matchOther` in `lib/learned.ts` is the tested pure
@@ -300,7 +300,12 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
 - [ ] **22. Morning catch-up.** If it's before noon and yesterday has no entry,
   the home screen shows a gentle "Anything from yesterday?" card that opens
   yesterday's check-in (saved with `filled_late = true`). Dismissible, no
-  counts, never shown for older days.
+  counts, never shown for older days. Details (decided 2026-12-30): "before
+  noon" means 4am (when the day turns over) to noon, by `catchUpDate` in
+  `lib/day.ts`. "Not now" sets a cookie holding that date, so it hides the
+  card for that morning only. Any entry first created after its day is over
+  gets `filled_late = true`; editing an existing entry never changes it. A
+  blank past day opens on its first card rather than the summary.
   **Test it:** skip a day → the card shows next morning; after noon or after
   dismissing, it's gone.
 

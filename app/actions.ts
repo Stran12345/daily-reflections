@@ -1,8 +1,9 @@
 "use server";
 
 import { requireSession } from "@/lib/auth/require-session";
-import { entryDateFor, getAppTimeZone, isSunday, isValidDate } from "@/lib/day";
+import { CATCH_UP_COOKIE, entryDateFor, getAppTimeZone, isSunday, isValidDate } from "@/lib/day";
 import { refresh } from "next/cache";
+import { cookies } from "next/headers";
 import {
   addPerson,
   getHistory,
@@ -94,6 +95,20 @@ export async function addPersonAction(name: string): Promise<Person> {
   await requireSession();
   if (typeof name !== "string") throw new Error("A name is required.");
   return addPerson(name);
+}
+
+// "Not now" on the morning catch-up: hides it for that date only.
+export async function dismissCatchUpAction(date: string): Promise<void> {
+  await requireSession();
+  if (typeof date !== "string" || !isValidDate(date)) throw new Error(`Invalid date: ${date}`);
+  (await cookies()).set(CATCH_UP_COOKIE, date, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 2 * 24 * 60 * 60, // it only matters for one morning
+  });
+  refresh();
 }
 
 function checkEntryDate(entryDate: string): void {

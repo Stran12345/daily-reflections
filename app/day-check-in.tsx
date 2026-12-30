@@ -14,6 +14,8 @@ export async function DayCheckIn({ entryDate, today }: { entryDate: string; toda
   ]);
   const label = formatDay(entryDate, today);
   const isToday = entryDate === today;
+  // A past day opens on its summary; a blank one (the morning catch-up) starts at the first card.
+  const isBlank = Object.keys(answers).length === 0 && !lines.one_liner && !lines.week_sentence && !photoPath && !song;
 
   // key: another day starts a fresh check-in instead of reusing this one's state.
   return (
@@ -28,7 +30,7 @@ export async function DayCheckIn({ entryDate, today }: { entryDate: string; toda
       initialPeople={people}
       initialLearned={learned}
       summaryTitle={isToday ? "That's today" : `That was ${label === "Yesterday" ? "yesterday" : label}`}
-      openOnSummary={!isToday}
+      openOnSummary={!isToday && !isBlank}
     />
   );
 }
