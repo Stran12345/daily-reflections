@@ -253,7 +253,7 @@ Each step ends with **Test it:** how to check it by hand. Stop after each step.
   ranges and partial entries.
   **Test it:** `npm test` passes.
 
-- [ ] **19. Weekly Wrapped.** `/wrapped/week/[date]`: songs of my days, photo
+- [x] **19. Weekly Wrapped.** `/wrapped/week/[date]`: songs of my days, photo
   reel, how my days felt (a strip of days showing each day type as an emoji
   with its word: 😌 chill, 😤 grindy, 🎉 fun, 😫 stressful, 😐 meh, ✏️ Other;
   decided 2026-12-29 because five colours can't be told apart on the dark
